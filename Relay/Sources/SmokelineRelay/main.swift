@@ -1,0 +1,87 @@
+import CoreImage
+import Foundation
+import Hummingbird
+import ImageIO
+import UniformTypeIdentifiers
+
+// smokeline-relay run [--grill <address>]   Poll the grill and serve the app. The default.
+// smokeline-relay pair                      Show the link and QR code that set the app up.
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+let command = arguments.first.flatMap { $0.hasPrefix("-") ? nil : $0 } ?? "run"
+arguments.removeAll { $0 == command }
+
+func option(_ name: String) -> String? {
+    guard let i = arguments.firstIndex(of: name), i + 1 < arguments.count else { return nil }
+    return arguments[i + 1]
+}
+
+let config: RelayConfig
+do {
+    config = try RelayConfig.loadOrCreate(grillHost: option("--grill"))
+} catch {
+    FileHandle.standardError.write(Data("\(error)\n".utf8))
+    exit(2)
+}
+
+/// Writes the pairing link as a QR code image and returns its path.
+func writePairingCode(_ link: String) -> URL? {
+    guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+    filter.setValue(Data(link.utf8), forKey: "inputMessage")
+    filter.setValue("M", forKey: "inputCorrectionLevel")
+    guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
+          let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
+    let file = RelayConfig.directory.appendingPathComponent("pairing.png")
+    guard let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    // The image holds the relay's secret.
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    return file
+}
+
+switch command {
+case "pair":
+    print("Open this link on the phone, or scan the code with its camera:\n\n  \(config.pairingLink)\n")
+    if let file = writePairingCode(config.pairingLink) {
+        print("QR code: \(file.path)")
+        print("The code and the link contain the relay's secret. Delete the image once the phone is set up.")
+    }
+
+case "run":
+    var apns: APNs?
+    if let settings = config.apns {
+        do {
+            apns = try APNs(settings)
+            log("Push is configured for \(settings.bundleID).")
+        } catch {
+            log("Push is NOT working: could not load the key at \(settings.keyPath) (\(error)).")
+        }
+    } else {
+        log("Push is not configured yet: alerts are evaluated and logged, but nothing is sent to a phone.")
+    }
+
+    let core = RelayCore(config: config, apns: apns)
+    let app = Application(
+        router: makeRouter(core: core, token: config.authToken),
+        configuration: .init(address: .hostname("0.0.0.0", port: config.port), serverName: "smokeline-relay"))
+    log("Listening on port \(config.port).")
+
+    do {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await core.run() }
+            group.addTask { try await app.runService() }
+            // The server returns on SIGINT or SIGTERM; stop polling then, which also saves state.
+            try await group.next()
+            group.cancelAll()
+        }
+    } catch {
+        log("Stopped: \(error)")
+        exit(1)
+    }
+
+default:
+    FileHandle.standardError.write(Data("Unknown command “\(command)”. Use run or pair.\n".utf8))
+    exit(2)
+}

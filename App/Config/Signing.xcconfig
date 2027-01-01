@@ -1,0 +1,7 @@
+// Signing identity for the app and its widget extension.
+// Put your own values in Local.xcconfig next to this file (it is not committed);
+// Local.xcconfig.example shows the two lines it needs.
+DEVELOPMENT_TEAM =
+BUNDLE_PREFIX = com.example
+
+#include? "Local.xcconfig"

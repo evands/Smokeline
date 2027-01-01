@@ -1,0 +1,370 @@
+import Foundation
+import GrillKit
+import Observation
+import UIKit
+import UserNotifications
+
+/// The app's state: where the readings come from, what they are, and the
+/// phone's registration with the relay.
+@MainActor
+@Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    enum Link: Equatable {
+        case unconfigured
+        case connecting
+        /// Through the relay, at this address.
+        case relay(String)
+        /// Straight to the grill. No alerts and no Live Activity pushes this way.
+        case direct
+        case failed(String)
+    }
+
+    struct Settings: Codable, Equatable {
+        /// The relay's addresses, in the order to try them.
+        var relayURLs: [String] = []
+        /// The grill's own address, used when the relay cannot be reached.
+        var grillHost = ""
+        var celsius = Locale.current.measurementSystem != .us
+        var autoStartActivity = true
+    }
+
+    private(set) var settings: Settings
+    private(set) var hasToken: Bool
+    private(set) var link: Link = .unconfigured
+    private(set) var state: RelayState?
+    private(set) var history: [HistoryPoint] = []
+    private(set) var notificationStatus: UNAuthorizationStatus = .notDetermined
+    private(set) var criticalAllowed = false
+    private(set) var timeSensitiveAllowed = false
+    /// Why this phone cannot receive pushes, when it cannot.
+    private(set) var pushProblem: String?
+    var errorMessage: String?
+
+    let deviceID: String
+    private var token: String?
+    private var activeURL: String?
+    private var alertToken: String?
+    private var pushToStartToken: String?
+    private var activityToken: String?
+    private var pollTask: Task<Void, Never>?
+    private var directConfig = CookConfig()
+    private let defaults = UserDefaults.standard
+
+    private init() {
+        if let data = defaults.data(forKey: "settings"),
+           let saved = try? JSONDecoder().decode(Settings.self, from: data) {
+            settings = saved
+        } else {
+            settings = Settings()
+        }
+        if let id = defaults.string(forKey: "deviceID") {
+            deviceID = id
+        } else {
+            deviceID = UUID().uuidString
+            defaults.set(deviceID, forKey: "deviceID")
+        }
+        let saved = Keychain.readToken()
+        token = saved
+        hasToken = saved != nil
+    }
+
+    var celsius: Bool { settings.celsius }
+    var isConfigured: Bool { (hasToken && !settings.relayURLs.isEmpty) || !settings.grillHost.isEmpty }
+    var usingRelay: Bool {
+        if case .relay = link { return true }
+        return false
+    }
+
+    func update(_ change: (inout Settings) -> Void) {
+        var copy = settings
+        change(&copy)
+        guard copy != settings else { return }
+        let unitChanged = copy.celsius != settings.celsius
+        settings = copy
+        defaults.set(try? JSONEncoder().encode(copy), forKey: "settings")
+        if unitChanged { Task { await registerDevice() } }
+    }
+
+    // MARK: - Pairing
+
+    /// Takes a `smokeline://pair?url=…&token=…` link. Returns false when it is not one.
+    @discardableResult
+    func pair(with url: URL) -> Bool {
+        guard url.scheme == "smokeline", url.host == "pair",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let secret = items.first(where: { $0.name == "token" })?.value, !secret.isEmpty else { return false }
+        let urls = items.filter { $0.name == "url" }.compactMap(\.value).filter { URL(string: $0)?.host != nil }
+        guard !urls.isEmpty else { return false }
+        Keychain.saveToken(secret)
+        token = secret
+        hasToken = true
+        activeURL = nil
+        update { $0.relayURLs = urls }
+        link = .connecting
+        Task {
+            await refresh(includeHistory: true)
+            await requestNotifications()
+            await registerDevice()
+        }
+        return true
+    }
+
+    func unpair() {
+        Keychain.saveToken(nil)
+        token = nil
+        hasToken = false
+        activeURL = nil
+        state = nil
+        history = []
+        update { $0.relayURLs = [] }
+        link = isConfigured ? .connecting : .unconfigured
+    }
+
+    // MARK: - Polling
+
+    func start() {
+        guard pollTask == nil, isConfigured else { return }
+        pollTask = Task { [weak self] in
+            var tick = 0
+            while !Task.isCancelled {
+                await self?.refresh(includeHistory: tick % 15 == 0)
+                tick += 1
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    func stop() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    /// True while the numbers on screen are an old reading, not the grill right now.
+    var readingIsStale: Bool {
+        switch link {
+        case .failed: return state?.status != nil
+        case .relay: return state?.online == false
+        default: return false
+        }
+    }
+
+    private func clients() -> [RelayClient] {
+        guard let token else { return [] }
+        // The address that worked last time goes first.
+        let ordered = ([activeURL].compactMap { $0 } + settings.relayURLs.filter { $0 != activeURL })
+        return ordered.compactMap { URL(string: $0) }.map { RelayClient(baseURL: $0, token: token) }
+    }
+
+    func refresh(includeHistory: Bool) async {
+        var lastError: Error?
+        for client in clients() {
+            do {
+                let fresh = try await client.state()
+                activeURL = client.baseURL.absoluteString
+                state = fresh
+                link = .relay(client.baseURL.host ?? client.baseURL.absoluteString)
+                if includeHistory || history.isEmpty {
+                    let newer = try await client.history(since: history.last?.t ?? 0)
+                    history = Array((history + newer).suffix(9000))
+                }
+                LiveActivityManager.shared.sync(with: fresh, settings: settings, viaRelay: true)
+                return
+            } catch {
+                lastError = error
+            }
+        }
+        if !settings.grillHost.isEmpty, await refreshDirect() { return }
+        if let lastError {
+            link = .failed(lastError.localizedDescription)
+        } else if !isConfigured {
+            link = .unconfigured
+        }
+    }
+
+    /// Reads the grill itself. Returns false when it did not answer.
+    private func refreshDirect() async -> Bool {
+        do {
+            guard let status = try await GrillClient(host: settings.grillHost).status() else { return link == .direct }
+            let now = Int(Date().timeIntervalSince1970)
+            let config = state?.config ?? directConfig
+            var probes: [CookContentState.Probe] = []
+            for (i, temp) in status.probes.enumerated() {
+                let cfg = config.probes[i]
+                guard let temp, cfg.enabled else { continue }
+                probes.append(.init(id: i, label: cfg.name(index: i), temp: temp,
+                                    target: cfg.role == .food ? cfg.target : nil, ambient: cfg.role == .ambient))
+            }
+            let live = CookContentState(pit: status.pitTemp, set: status.isOn ? status.setTemp : nil,
+                                        phase: status.isOn ? (status.faults.isEmpty ? .holding : .fault) : .ended,
+                                        probes: probes, updated: now)
+            let fresh = RelayState(status: status, online: true, lastSeen: now,
+                                   cookStarted: status.isOn ? (state?.cookStarted ?? now) : nil, config: config,
+                                   live: live, pushReady: false, grillName: state?.grillName ?? "Smoker",
+                                   recentAlerts: state?.recentAlerts ?? [])
+            state = fresh
+            link = .direct
+            if history.last.map({ now - $0.t >= 10 }) ?? true {
+                history.append(HistoryPoint(t: now, pit: status.pitTemp, set: status.setTemp, probes: status.probes))
+            }
+            LiveActivityManager.shared.sync(with: fresh, settings: settings, viaRelay: false)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: - Actions
+
+    func send(_ command: GrillCommand) async {
+        do {
+            if usingRelay, let client = clients().first {
+                try await client.command(command)
+            } else if !settings.grillHost.isEmpty {
+                try await GrillClient(host: settings.grillHost).send(command)
+            } else {
+                throw URLError(.cannotConnectToHost)
+            }
+            // The module blanks its readings for a moment after a command.
+            try? await Task.sleep(for: .seconds(3))
+            await refresh(includeHistory: false)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func setConfig(_ config: CookConfig) async {
+        if usingRelay, let client = clients().first {
+            do {
+                state?.config = try await client.setConfig(config)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        } else {
+            // Without the relay there is nowhere to keep this but here, and nothing to alert from.
+            directConfig = config.normalized()
+            state?.config = directConfig
+        }
+    }
+
+    // MARK: - Timers
+
+    /// Timers run on the relay, so that they go off with the app closed.
+    private func timerCall(_ work: (RelayClient) async throws -> Void) async {
+        guard usingRelay, let client = clients().first else {
+            errorMessage = "Timers run on the relay, which this phone cannot reach right now."
+            return
+        }
+        do {
+            try await work(client)
+            await refresh(includeHistory: false)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func savePresets(_ presets: [TimerPreset]) async {
+        await timerCall { client in
+            let saved = try await client.setPresets(presets)
+            self.state?.presets = saved
+        }
+    }
+
+    func startTimer(_ start: TimerStart) async {
+        await timerCall { try await $0.startTimer(start) }
+    }
+
+    func stopTimer(_ timer: RunningTimer) async {
+        await timerCall { try await $0.stopTimer(id: timer.id) }
+    }
+
+    func resetTimer(_ timer: RunningTimer) async {
+        await timerCall { try await $0.resetTimer(id: timer.id) }
+    }
+
+    /// Sends a sample notification through the relay and says what happened.
+    func sendTestAlert(_ level: AlertLevel) async -> String {
+        guard usingRelay, let client = clients().first else { return "Not connected to the relay." }
+        do {
+            let delivered = try await client.testAlert(level: level)
+            if delivered > 0 { return "Sent. It should arrive within a few seconds." }
+            return state?.pushReady == true
+                ? "The relay has no notification token for this phone yet. Allow notifications, then try again."
+                : "The relay has no Apple push key yet, so nothing was sent."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    // MARK: - Notifications and registration
+
+    func requestNotifications() async {
+        let center = UNUserNotificationCenter.current()
+        do {
+            // Critical is granted only if the app carries Apple's entitlement; asking without it is harmless.
+            _ = try await center.requestAuthorization(options: [.alert, .sound, .badge, .criticalAlert])
+        } catch {
+            pushProblem = error.localizedDescription
+        }
+        await refreshNotificationSettings()
+        if notificationStatus == .authorized || notificationStatus == .provisional {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    func refreshNotificationSettings() async {
+        let current = await UNUserNotificationCenter.current().notificationSettings()
+        notificationStatus = current.authorizationStatus
+        criticalAllowed = current.criticalAlertSetting == .enabled
+        timeSensitiveAllowed = current.timeSensitiveSetting == .enabled
+        if current.authorizationStatus == .authorized {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    func didRegister(alertToken: String) {
+        pushProblem = nil
+        guard alertToken != self.alertToken else { return }
+        self.alertToken = alertToken
+        Task { await registerDevice() }
+    }
+
+    func didFailToRegister(_ error: Error) {
+        pushProblem = error.localizedDescription
+    }
+
+    func didReceive(pushToStartToken: String) {
+        guard pushToStartToken != self.pushToStartToken else { return }
+        self.pushToStartToken = pushToStartToken
+        Task { await registerDevice() }
+    }
+
+    func didReceive(activityToken: String) {
+        guard activityToken != self.activityToken else { return }
+        self.activityToken = activityToken
+        Task { await registerDevice() }
+    }
+
+    func activityEnded() {
+        activityToken = nil
+        Task { await registerDevice(activityEnded: true) }
+    }
+
+    /// Tells the relay this phone's tokens and preferences.
+    func registerDevice(activityEnded: Bool = false) async {
+        guard !clients().isEmpty else { return }
+        #if DEBUG
+        let environment = "development"
+        #else
+        let environment = "production"
+        #endif
+        let registration = DeviceRegistration(
+            deviceID: deviceID, environment: environment, alertToken: alertToken,
+            pushToStartToken: pushToStartToken, activityToken: activityToken,
+            activityEnded: activityEnded ? true : nil, celsius: settings.celsius, criticalAllowed: criticalAllowed)
+        for client in clients() {
+            if (try? await client.register(registration)) != nil { return }
+        }
+    }
+}

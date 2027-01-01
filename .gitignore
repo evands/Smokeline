@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+# Never commit the relay's settings or Apple keys
+relay.json
+state.json
+history.json
+pairing.png
+*.p8
+
+# Your own signing identity
+Local.xcconfig
