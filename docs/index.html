@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smokeline: your smoker on your Lock Screen</title>
+<meta name="description" content="An open-source iPhone app and relay for Wi-Fi Louisiana Grills pellet smokers: a Lock Screen Live Activity, alerts that get through Focus, probe targets and named timers.">
+<meta name="theme-color" content="#100e0d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Smokeline: your smoker on your Lock Screen">
+<meta property="og:description" content="An open-source iPhone app and relay for Wi-Fi Louisiana Grills pellet smokers.">
+<meta property="og:url" content="https://evands.github.io/Smokeline/">
+<meta property="og:image" content="https://evands.github.io/Smokeline/img/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<style>
+  :root {
+    --bg: #100e0d;
+    --raised: #1a1715;
+    --card: #1f1b19;
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #f5f0eb;
+    --muted: #ada39a;
+    --ember: #ff7a1f;
+    --ember-soft: rgba(255, 122, 31, 0.14);
+    --green: #74d680;
+    --yellow: #f7c948;
+    --pink: #f27a9b;
+    --radius: 20px;
+    --wrap: 1080px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--ember); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; border-radius: 6px; }
+  img { max-width: 100%; height: auto; display: block; }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { line-height: 1.12; letter-spacing: -0.022em; margin: 0; }
+  h1 { font-size: clamp(2.5rem, 6.2vw, 4.3rem); font-weight: 800; }
+  h2 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); font-weight: 750; }
+  h3 { font-size: 1.14rem; font-weight: 650; letter-spacing: -0.01em; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .eyebrow { color: var(--ember); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; margin-bottom: 14px; }
+
+  /* Header */
+  header.site { position: sticky; top: 0; z-index: 10; background: rgba(16, 14, 13, 0.82); backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-bottom: 1px solid var(--line); }
+  header.site .wrap { display: flex; align-items: center; gap: 28px; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 1.08rem; letter-spacing: -0.01em; }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  header.site nav { display: flex; gap: 24px; margin-left: auto; font-size: 0.95rem; }
+  header.site nav a { color: var(--muted); }
+  header.site nav a:hover { color: var(--text); text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; gap: 9px; padding: 12px 20px; border-radius: 999px; font-weight: 650; font-size: 1rem; border: 1px solid transparent; }
+  .btn:hover { text-decoration: none; }
+  .btn.primary { background: var(--ember); color: #1a0d03; }
+  .btn.primary:hover { background: #ff8c3d; }
+  .btn.ghost { border-color: var(--line); color: var(--text); background: rgba(255, 255, 255, 0.04); }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.09); }
+  .btn.small { padding: 8px 15px; font-size: 0.92rem; }
+  .btn svg { width: 18px; height: 18px; fill: currentColor; }
+  @media (max-width: 720px) { header.site nav { display: none; } header.site .btn { margin-left: auto; } }
+
+  /* Hero */
+  .hero { position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; right: -180px; top: -120px; width: 820px; height: 820px; background: radial-gradient(closest-side, rgba(255, 122, 31, 0.23), rgba(255, 122, 31, 0) 70%); pointer-events: none; }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: center; padding-top: 84px; padding-bottom: 96px; }
+  .hero p.lede { font-size: 1.22rem; color: var(--muted); margin-top: 22px; max-width: 33em; }
+  .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .hero .note { margin-top: 18px; font-size: 0.93rem; color: var(--muted); }
+  .phone { background: #2b2623; border-radius: 13.5% / 6.3%; padding: 2.6%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 40px 80px -24px rgba(0, 0, 0, 0.85); }
+  .phone img { border-radius: 11.5% / 5.3%; width: 100%; }
+  .hero .phone { width: min(330px, 78vw); margin: 0 auto; transform: rotate(2deg); }
+  @media (max-width: 860px) {
+    .hero .wrap { grid-template-columns: 1fr; padding-top: 52px; padding-bottom: 64px; gap: 44px; }
+    .hero .phone { transform: none; }
+  }
+
+  section { padding: 88px 0; border-top: 1px solid var(--line); }
+  section > .wrap > .intro { max-width: 40em; margin-bottom: 44px; }
+  section > .wrap > .intro p:not(.eyebrow) { color: var(--muted); margin-top: 14px; font-size: 1.08rem; }
+  @media (max-width: 720px) { section { padding: 60px 0; } }
+
+  /* Features */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feature { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 24px 28px; }
+  .feature .icon { width: 42px; height: 42px; border-radius: 12px; background: var(--ember-soft); display: grid; place-items: center; margin-bottom: 18px; }
+  .feature .icon svg { width: 22px; height: 22px; stroke: var(--ember); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .feature p { color: var(--muted); margin-top: 9px; font-size: 0.98rem; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+  /* How it works */
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 14px; align-items: stretch; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .node .tag { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .node p { color: var(--muted); font-size: 0.97rem; margin-top: 8px; }
+  .node.relay { border-color: rgba(255, 122, 31, 0.5); background: linear-gradient(180deg, rgba(255, 122, 31, 0.1), rgba(255, 122, 31, 0.02)), var(--card); }
+  .link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 0.8rem; text-align: center; min-width: 84px; }
+  .link svg { width: 44px; height: 14px; stroke: var(--ember); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .why { margin-top: 28px; color: var(--muted); max-width: 46em; }
+  .why strong { color: var(--text); font-weight: 650; }
+  @media (max-width: 860px) {
+    .flow { grid-template-columns: 1fr; }
+    .link { flex-direction: row; min-width: 0; padding: 2px 0; }
+    .link svg { transform: rotate(90deg); width: 30px; }
+  }
+
+  /* Screens */
+  .screens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
+  .screens figure { margin: 0; }
+  .screens figcaption { margin-top: 18px; font-size: 0.95rem; color: var(--muted); }
+  .screens figcaption strong { display: block; color: var(--text); font-weight: 650; margin-bottom: 3px; }
+  @media (max-width: 900px) {
+    .screens { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 236px; overflow-x: auto; padding: 0 24px 18px; margin: 0 -24px; scroll-snap-type: x mandatory; }
+    .screens figure { scroll-snap-align: center; }
+  }
+
+  /* Get started */
+  .start { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 56px; align-items: start; }
+  .needs { list-style: none; padding: 0; margin: 22px 0 0; }
+  .needs li { padding: 12px 0 12px 30px; border-top: 1px solid var(--line); position: relative; color: var(--muted); font-size: 0.98rem; }
+  .needs li::before { content: ""; position: absolute; left: 4px; top: 21px; width: 9px; height: 9px; border-radius: 50%; background: var(--ember); }
+  .needs li strong { color: var(--text); font-weight: 600; }
+  ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+  ol.steps > li { counter-increment: step; position: relative; padding: 0 0 30px 52px; }
+  ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 34px; height: 34px; border-radius: 50%; background: var(--ember-soft); color: var(--ember); font-weight: 700; display: grid; place-items: center; font-size: 0.95rem; }
+  ol.steps > li:last-child { padding-bottom: 0; }
+  ol.steps p { color: var(--muted); margin-top: 5px; font-size: 0.98rem; }
+  .code { position: relative; margin-top: 12px; background: #0a0908; border: 1px solid var(--line); border-radius: 12px; }
+  .code pre { margin: 0; padding: 14px 64px 14px 16px; overflow-x: auto; font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e9e2db; }
+  .code button { position: absolute; top: 8px; right: 8px; background: rgba(255, 255, 255, 0.07); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.76rem; padding: 4px 9px; cursor: pointer; }
+  .code button:hover { color: var(--text); background: rgba(255, 255, 255, 0.13); }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(255, 255, 255, 0.07); padding: 0.12em 0.4em; border-radius: 6px; }
+  @media (max-width: 860px) { .start { grid-template-columns: 1fr; gap: 40px; } }
+
+  /* Status */
+  .status { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .status .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 26px 12px; }
+  .status ul { list-style: none; padding: 0; margin: 16px 0 0; }
+  .status li { padding: 12px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.98rem; }
+  .status li strong { color: var(--text); font-weight: 600; }
+  @media (max-width: 760px) { .status { grid-template-columns: 1fr; } }
+
+  /* Closing */
+  .closing { text-align: center; padding: 104px 0; background: radial-gradient(60% 120% at 50% 110%, rgba(255, 122, 31, 0.2), rgba(255, 122, 31, 0) 70%); }
+  .closing blockquote { margin: 0 auto; font-size: clamp(1.9rem, 4.6vw, 3.1rem); font-weight: 800; letter-spacing: -0.025em; line-height: 1.12; max-width: 15em; }
+  .closing p { color: var(--muted); max-width: 36em; margin: 20px auto 0; }
+  .closing .actions { margin-top: 32px; display: flex; justify-content: center; }
+
+  footer { border-top: 1px solid var(--line); padding: 30px 0 44px; color: var(--muted); font-size: 0.9rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; justify-content: space-between; }
+  footer a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  footer a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/icon.png" alt="" width="30" height="30">Smokeline</a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#start">Get started</a>
+      <a href="#status">Where it stands</a>
+    </nav>
+    <a class="btn ghost small" href="https://github.com/evands/Smokeline">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      GitHub
+    </a>
+  </div>
+</header>
+
+<main id="top">
+
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">For Wi-Fi Louisiana Grills pellet smokers</p>
+      <h1>Your smoker, on your Lock Screen.</h1>
+      <p class="lede">Smokeline is an open-source iPhone app and a small relay for your home Mac. Pit and probe temperatures stay live on the Lock Screen, alerts get through Focus, and timers go off while the phone sleeps.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/evands/Smokeline">Get the code</a>
+        <a class="btn ghost" href="#how">How it works</a>
+      </div>
+      <p class="note">Free and MIT-licensed. You build it yourself with Xcode; there is no App Store version.</p>
+    </div>
+    <div class="phone">
+      <img src="img/lock-screen.jpg" width="804" height="1748" alt="iPhone Lock Screen showing a Smokeline Live Activity: the pit holding at 225 degrees, three named probes with progress toward their targets, and a Mop timer counting down.">
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow">Features</p>
+      <h2>Built for a twelve-hour cook, not a demo.</h2>
+      <p>Everything here came from wanting to walk away from the smoker and still know what it is doing.</p>
+    </div>
+    <div class="grid">
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M9.5 14h5M9.5 17h3"/></svg></div>
+        <h3>Live on the Lock Screen</h3>
+        <p>A Live Activity shows the pit, every probe in use, progress toward each target and the next timer. It says so when its reading has gone old.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></div>
+        <h3>Alerts that reach you</h3>
+        <p>A probe at target, a pit running hot or cold, a fault, or a grill that stops answering arrive as Time Sensitive alerts. Critical Alerts are supported if Apple grants you the entitlement.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.6"/></svg></div>
+        <h3>Targets and finish estimates</h3>
+        <p>Set a target for each probe. You get a heads-up a few degrees early, an alert at the target, and an estimate of when it will get there.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2.5l3 3-3 3"/><path d="M4 11V9.5a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 13v1.5a4 4 0 0 1-4 4H4"/></svg></div>
+        <h3>Named timers that repeat</h3>
+        <p>&ldquo;Mop&rdquo; every 45 minutes. Save timers for next time and have them start with each cook. They run on the relay, so they fire with the app closed.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="5"/><circle cx="7.5" cy="12" r="2.6"/></svg></div>
+        <h3>Switch off a spare probe</h3>
+        <p>A probe that is plugged in but not in the meat is noise. Turn it off and it stays out of the Lock Screen and never alerts.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l5-6 4 3 4-7 5 5"/><path d="M3 21.5h18"/></svg></div>
+        <h3>History, and honesty about it</h3>
+        <p>A chart of the whole cook for the pit and each probe. If the app loses the grill, an orange banner says so and the numbers dim instead of pretending to be live.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow">How it works</p>
+      <h2>Something has to stay up with the fire.</h2>
+      <p>iOS will not let an app poll a grill in the background for hours. So a relay on a Mac at home does the watching and pushes to the phone.</p>
+    </div>
+    <div class="flow">
+      <div class="node">
+        <div class="tag">On your network</div>
+        <h3>The grill</h3>
+        <p>Its Wi-Fi module answers plain HTTP on your home network. No cloud account is involved.</p>
+      </div>
+      <div class="link" aria-hidden="true">
+        <svg viewBox="0 0 44 14"><path d="M2 7h38M34 2l6 5-6 5"/></svg>
+        <span>every 2&nbsp;s</span>
+      </div>
+      <div class="node relay">
+        <div class="tag">On your Mac</div>
+        <h3>The relay</h3>
+        <p>Reads the grill, keeps the history, runs the timers, and decides when something deserves an alert.</p>
+      </div>
+      <div class="link" aria-hidden="true">
+        <svg viewBox="0 0 44 14"><path d="M2 7h38M34 2l6 5-6 5"/></svg>
+        <span>Apple push</span>
+      </div>
+      <div class="node">
+        <div class="tag">In your pocket</div>
+        <h3>The iPhone</h3>
+        <p>The app sets targets, timers and the grill temperature. The Live Activity updates by push, wherever you are.</p>
+      </div>
+    </div>
+    <p class="why"><strong>No relay?</strong> On home Wi-Fi the app can read the grill directly while it is open. Alerts, timers and Lock Screen updates need the relay.</p>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow">The app</p>
+      <h2>One screen for the cook.</h2>
+    </div>
+    <div class="screens">
+      <figure>
+        <div class="phone"><img loading="lazy" src="img/dashboard.png" width="804" height="1748" alt="Dashboard: pit at 225 degrees and holding, a probe marked Off, and three named probes with targets."></div>
+        <figcaption><strong>Dashboard</strong>Pit, set temperature and every probe, with the spare one switched off.</figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img loading="lazy" src="img/history.png" width="804" height="1748" alt="Running timers, a history chart of pit and probe temperatures, and recent alerts."></div>
+        <figcaption><strong>Timers and history</strong>Running timers, the cook so far, and what has alerted.</figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img loading="lazy" src="img/probe.png" width="804" height="1748" alt="Probe settings: a Use this probe switch, a name, and a target of 198 degrees with presets."></div>
+        <figcaption><strong>Probe setup</strong>Name it, give it a target, or switch it off.</figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img loading="lazy" src="img/timers.png" width="804" height="1748" alt="Saved timers: Mop every 45 minutes starting with each cook, Rest for 30 minutes, Spritz every 45 minutes."></div>
+        <figcaption><strong>Saved timers</strong>Tap to start. Repeating ones keep going until the cook ends.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <div class="start">
+      <div>
+        <p class="eyebrow">Get started</p>
+        <h2>About half an hour, most of it Xcode.</h2>
+        <ul class="needs">
+          <li><strong>A Wi-Fi Louisiana Grills smoker</strong> on your home network, ideally with a fixed address.</li>
+          <li><strong>A Mac that stays on</strong>, running macOS 14 or later, for the relay.</li>
+          <li><strong>An iPhone</strong> on iOS 17.2 or later, and Xcode to build the app.</li>
+          <li><strong>An Apple Developer membership</strong> for alerts and Lock Screen updates by push.</li>
+        </ul>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Get the code</h3>
+          <div class="code"><pre>git clone https://github.com/evands/Smokeline.git
+cd Smokeline</pre></div>
+        </li>
+        <li>
+          <h3>Build the relay and point it at the grill</h3>
+          <p>Use your grill's address. The first run writes its settings and a random access token.</p>
+          <div class="code"><pre>cd Relay &amp;&amp; swift build -c release
+.build/release/smokeline-relay run --grill 192.168.1.50</pre></div>
+        </li>
+        <li>
+          <h3>Build the app</h3>
+          <p>Copy the signing example, fill in your team ID and a bundle prefix, then open <code>App/Smokeline.xcodeproj</code> and run it on your iPhone.</p>
+          <div class="code"><pre>cp App/Config/Local.xcconfig.example App/Config/Local.xcconfig</pre></div>
+        </li>
+        <li>
+          <h3>Pair the phone</h3>
+          <p>This prints a link and writes a QR code. Scan it with the iPhone's camera.</p>
+          <div class="code"><pre>.build/release/smokeline-relay pair</pre></div>
+        </li>
+        <li>
+          <h3>Make it permanent</h3>
+          <p>The README covers <a href="https://github.com/evands/Smokeline#run-it-at-login">running the relay at login</a> and <a href="https://github.com/evands/Smokeline#turning-on-pushes">turning on pushes</a> with an Apple push key.</p>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="status">
+  <div class="wrap">
+    <div class="intro">
+      <p class="eyebrow">Where it stands</p>
+      <h2>A hobby project, stated plainly.</h2>
+      <p>It works against a real cook today. These are the edges you should know about before you rely on it.</p>
+    </div>
+    <div class="status">
+      <div class="panel">
+        <h3>Not yet proven</h3>
+        <ul>
+          <li><strong>One grill so far.</strong> Built against a single smoker (control board family &ldquo;LFS&rdquo;, module firmware 0.2.3). Others may differ.</li>
+          <li><strong>Commands to the grill.</strong> Setting the temperature and shutting down match the grill's own protocol and pass the tests, but have not been sent to a real grill yet.</li>
+          <li><strong>Pushes to a real phone.</strong> Alerts and background Lock Screen updates are written and exercised in the simulator, not yet on a device.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>By design</h3>
+        <ul>
+          <li><strong>It cannot light the grill.</strong> The control board has no remote &ldquo;on&rdquo;. It can change the set temperature and shut down.</li>
+          <li><strong>No cloud.</strong> Your readings stay between the grill, your Mac and your phone. Only the push itself goes through Apple.</li>
+          <li><strong>Your network is the lock.</strong> The grill accepts commands from anything on it, so an isolated network for the grill is worth considering.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap">
+    <blockquote>Don't leave a fire to an app.</blockquote>
+    <p>Smokeline tells you more, sooner. It is not a safety device: a phone can be off, a network can drop, and an alert can fail to arrive.</p>
+    <div class="actions"><a class="btn primary" href="https://github.com/evands/Smokeline">Get the code on GitHub</a></div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT licensed. <a href="https://github.com/evands/Smokeline">Source on GitHub</a>.</span>
+    <span>Unofficial. Not affiliated with or endorsed by Louisiana Grills or its maker.</span>
+  </div>
+</footer>
+
+<script>
+  // Adds a Copy button to each command block.
+  document.querySelectorAll('.code').forEach(function (block) {
+    if (!navigator.clipboard) return;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Copy';
+    button.addEventListener('click', function () {
+      navigator.clipboard.writeText(block.querySelector('pre').textContent).then(function () {
+        button.textContent = 'Copied';
+        setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+      });
+    });
+    block.appendChild(button);
+  });
+</script>
+</body>
+</html>

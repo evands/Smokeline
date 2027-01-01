@@ -4,9 +4,11 @@ An alternative to the stock app for Wi-Fi Louisiana Grills pellet smokers: a rel
 
 Unofficial, and not affiliated with or endorsed by the grill's maker. It was built against one grill (control board family "LFS", module firmware 0.2.3); others may differ.
 
+**Website:** https://evands.github.io/Smokeline/
+
 <p>
-  <img src="Screenshots/lock-screen.png" width="260" alt="Live Activity on the Lock Screen">
-  <img src="Screenshots/dashboard.png" width="260" alt="Dashboard">
+  <img src="docs/img/lock-screen.jpg" width="260" alt="Live Activity on the Lock Screen">
+  <img src="docs/img/dashboard.png" width="260" alt="Dashboard">
 </p>
 
 | Part | What it is | What it does |
