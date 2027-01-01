@@ -50,6 +50,8 @@ Everything it keeps is in `~/Library/Application Support/Smokeline` (or `$SMOKEL
 - `relay.json`: settings and the access token, readable only by you
 - `state.json`, `history.json`: the cook, paired phones, timers and the temperature history
 
+The relay also remembers the grill's own module name (`grillID`, such as `LFS-0A1B2C3`). If the grill stops answering, the relay searches the network for that same grill after a minute, then after 5 and 15 minutes, then hourly, and follows it to a new address if the router has given it one. It never switches to a different grill. Giving the grill a fixed address in the router avoids the wait.
+
 `advertise` in `relay.json` lists the addresses the phone should try, in order. It starts with this Mac's `.local` name. Add a VPN or tailnet address to reach the relay away from home.
 
 ### Run it at login

@@ -446,6 +446,17 @@ private func reading(pit: Int? = 225, set: Int? = 225, probes: [Int?] = [nil, ni
         #expect(Subnet.text(ip(172, 16, 254, 3)) == "172.16.254.3")
     }
 
+    @Test func searchesForASilentGrillThinOut() {
+        #expect((0..<6).map(FollowSchedule.due) == [60, 300, 900, 3600, 7200, 10800])
+    }
+
+    @Test func theModulesNameIsRead() {
+        #expect(GrillClient.parseModuleID(Data(#"{"id":"LFS-0A1B2C3","app":"x"}"#.utf8)) == "LFS-0A1B2C3")
+        #expect(GrillClient.parseModuleID(Data(#"{"app":"x"}"#.utf8)) == nil)
+        #expect(GrillClient.parseModuleID(Data(#"{"id":"  "}"#.utf8)) == nil)
+        #expect(GrillClient.parseModuleID(Data("not json".utf8)) == nil)
+    }
+
     @Test func onlyAGrillsAnswerParses() throws {
         #expect(throws: (any Error).self) { try GrillClient.parseState(Data("<html>printer</html>".utf8)) }
         #expect(throws: (any Error).self) { try GrillClient.parseState(Data(#"{"id":"some-plug"}"#.utf8)) }

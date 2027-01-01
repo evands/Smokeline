@@ -90,10 +90,8 @@ enum Scanner {
         guard let status = try? GrillClient.parseState(data) else { return nil }
         var grill = FoundGrill(address: address, id: nil, status: status)
         if let infoURL = URL(string: "http://\(address)/rpc/Sys.GetInfo"),
-           let (info, _) = try? await session.data(from: infoURL),
-           let fields = try? JSONSerialization.jsonObject(with: info) as? [String: Any],
-           let id = fields["id"] as? String {
-            grill.id = cleanedName(id)
+           let (info, _) = try? await session.data(from: infoURL) {
+            grill.id = GrillClient.parseModuleID(info)
         }
         return grill
     }

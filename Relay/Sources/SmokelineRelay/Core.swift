@@ -108,7 +108,12 @@ actor RelayCore {
 
     private var config: RelayConfig
     private var advertiser: Advertiser?
-    private let grill: GrillClient
+    private var grill: GrillClient
+    /// When the grill stopped answering, and how many times it has been looked for since.
+    private var silentSince: Int?
+    private var searches = 0
+    private var searching = false
+    private var learningID = false
     private let apns: APNs?
     private let stateFile = RelayConfig.directory.appendingPathComponent("state.json")
     private let historyFile = RelayConfig.directory.appendingPathComponent("history.json")
@@ -169,6 +174,9 @@ actor RelayCore {
                 if !online { log("Grill is answering: \(describe(reading)).") }
                 failures = 0
                 online = true
+                silentSince = nil
+                searches = 0
+                learnGrillID()
                 status = reading
                 lastSeen = now
                 events += AlertEngine.evaluate(state: &p.engine, status: reading, config: p.cook, now: now)
@@ -185,6 +193,8 @@ actor RelayCore {
                     log("Grill at \(config.grillHost) is not answering: \(error.localizedDescription)")
                 }
                 online = false
+                if silentSince == nil { silentSince = now }
+                searchIfDue(now: now)
                 events += AlertEngine.evaluate(state: &p.engine, status: nil, config: p.cook, now: now)
             }
         }
@@ -199,6 +209,75 @@ actor RelayCore {
             await pushLive(now: now, urgent: events.contains { $0.level >= .timeSensitive || $0.clearsHeadline })
         }
         save(force: !events.isEmpty || started || ended)
+    }
+
+    // MARK: - Following the grill
+
+    /// Changes the settings in memory and in `relay.json`. The file is read again
+    /// first, so that an edit made to it since this relay started is not undone.
+    private func persist(_ change: (inout RelayConfig) -> Void) throws {
+        var onDisk = (try? JSONDecoder().decode(RelayConfig.self, from: Data(contentsOf: RelayConfig.file))) ?? config
+        change(&onDisk)
+        try onDisk.save()
+        change(&config)
+    }
+
+    /// Asks the grill for its module's name, once, so it can be recognised at a new address.
+    private func learnGrillID() {
+        guard config.grillID == nil, !learningID else { return }
+        learningID = true
+        let client = grill, host = config.grillHost
+        Task {
+            let id = try? await client.moduleID()
+            self.learned(id, at: host)
+        }
+    }
+
+    private func learned(_ id: String?, at host: String) {
+        // Leave `learningID` set when the grill gave no name: asking again every two seconds helps no one.
+        guard let id, host == config.grillHost else { return }
+        learningID = false
+        do {
+            try persist { $0.grillID = id }
+            log("This grill is \(id). If its address changes, the relay will look for it by that name.")
+        } catch {
+            log("Could not save the grill's name (\(error)).")
+        }
+    }
+
+    /// While the grill is silent, looks for it elsewhere on the network now and then.
+    private func searchIfDue(now: Int) {
+        guard let id = config.grillID, let since = silentSince, !searching,
+              now - since >= FollowSchedule.due(afterSearches: searches) else { return }
+        searching = true
+        searches += 1
+        let first = searches == 1
+        Task {
+            let found = await Scanner.scan(Scanner.networks())
+            self.searched(found, for: id, first: first)
+        }
+    }
+
+    private func searched(_ found: [FoundGrill], for id: String, first: Bool) {
+        searching = false
+        // Only ever follow the same grill. Another grill on the network is not a substitute.
+        guard id == config.grillID, let match = found.first(where: { $0.id == id }) else {
+            if first {
+                log("Looked for \(id) elsewhere on the network and did not find it. It is probably unplugged; "
+                    + "the relay keeps trying \(config.grillHost) and will look around again, less and less often.")
+            }
+            return
+        }
+        guard match.address != config.grillHost else { return }
+        let old = config.grillHost
+        do {
+            try persist { $0.grillHost = match.address }
+        } catch {
+            log("Found \(id) at \(match.address) but could not save that (\(error)).")
+            return
+        }
+        grill = GrillClient(host: match.address)
+        log("The grill's address changed from \(old) to \(match.address). Following it.")
     }
 
     private func describe(_ s: GrillStatus) -> String {
@@ -544,11 +623,7 @@ actor RelayCore {
         let name = cleanedName(raw)
         guard !name.isEmpty else { throw NameProblem.empty }
         guard name != config.grillName else { return name }
-        // Re-read the file so that an edit made to it since this relay started is not undone.
-        var onDisk = (try? JSONDecoder().decode(RelayConfig.self, from: Data(contentsOf: RelayConfig.file))) ?? config
-        onDisk.grillName = name
-        try onDisk.save()
-        config.grillName = name
+        try persist { $0.grillName = name }
         log("The grill is now called “\(name)”.")
         advertise()
         return name

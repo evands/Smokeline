@@ -46,6 +46,20 @@ public struct GrillClient: Sendable {
         try GrillClient.parseState(try await call("PB.GetState", body: nil))
     }
 
+    /// The Wi-Fi module's own name, such as "LFS-0A1B2C3". It stays the same when the
+    /// grill's address changes, which is how the relay recognises the grill again.
+    public func moduleID() async throws -> String? {
+        GrillClient.parseModuleID(try await call("Sys.GetInfo", body: nil))
+    }
+
+    /// Reads the module's name out of a `Sys.GetInfo` answer; nil when there is none.
+    public static func parseModuleID(_ data: Data) -> String? {
+        guard let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = fields["id"] as? String else { return nil }
+        let cleaned = cleanedName(id)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
     /// Reads a `PB.GetState` answer. Throws when the data is not one, which is how
     /// a search tells a grill from everything else that answers on port 80.
     public static func parseState(_ data: Data) throws -> GrillStatus? {

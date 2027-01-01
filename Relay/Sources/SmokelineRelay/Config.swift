@@ -11,6 +11,9 @@ struct RelayConfig: Codable {
     }
 
     var grillHost: String
+    /// The grill's Wi-Fi module name, learned from the grill. If the grill's address
+    /// changes, the relay finds it again by this.
+    var grillID: String?
     var grillName: String
     var port: Int
     /// The secret every API request must carry.
@@ -45,6 +48,8 @@ struct RelayConfig: Codable {
             var config = try JSONDecoder().decode(RelayConfig.self, from: data)
             if let grillHost, grillHost != config.grillHost {
                 config.grillHost = grillHost
+                // A new address given by hand may be a different grill.
+                config.grillID = nil
                 try config.save()
             }
             return config

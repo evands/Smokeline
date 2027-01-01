@@ -1,5 +1,20 @@
 import Foundation
 
+/// When to look for a grill that has stopped answering, in case its address changed.
+public enum FollowSchedule {
+    /// How long the grill must have been silent before search number `searches` (from 0):
+    /// after a minute, then 5 and 15 minutes, then once an hour. A grill that is simply
+    /// unplugged should not have the network swept for it every few minutes.
+    public static func due(afterSearches searches: Int) -> Int {
+        switch searches {
+        case ..<1: return 60
+        case 1: return 5 * 60
+        case 2: return 15 * 60
+        default: return (searches - 2) * 3600
+        }
+    }
+}
+
 /// IPv4 arithmetic for searching a local network. Addresses are host-order numbers.
 public enum Subnet {
     /// The largest network searched whole: a /22, 1022 addresses.
