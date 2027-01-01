@@ -121,7 +121,7 @@ struct SettingsView: View {
             } header: {
                 Text("Addresses")
             } footer: {
-                Text("The app tries these in order.")
+                Text("The app uses whichever answers first.")
             }
             Section {
                 Button("Disconnect from the relay", role: .destructive) { confirmingUnpair = true }

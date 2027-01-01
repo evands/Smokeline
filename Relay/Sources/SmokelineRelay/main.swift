@@ -79,7 +79,9 @@ case "run":
     let core = RelayCore(config: config, apns: apns)
     let app = Application(
         router: makeRouter(core: core, token: config.authToken),
-        configuration: .init(address: .hostname("0.0.0.0", port: config.port), serverName: "smokeline-relay"))
+        // "::" takes IPv6 and IPv4 alike. This Mac's .local name gives out both kinds of
+        // address, and a phone that tries IPv6 first should not have to wait to be refused.
+        configuration: .init(address: .hostname("::", port: config.port), serverName: "smokeline-relay"))
     log("Listening on port \(config.port).")
 
     // Phones on the local network find the relay by this advertisement.

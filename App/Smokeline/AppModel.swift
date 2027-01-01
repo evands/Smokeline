@@ -1,8 +1,12 @@
 import Foundation
 import GrillKit
 import Observation
+import os
 import UIKit
 import UserNotifications
+
+/// Connection timings, readable in Console or Xcode when something is slow.
+private let connectionLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "smokeline", category: "connection")
 
 /// The app's state: where the readings come from, what they are, and the
 /// phone's registration with the relay.
@@ -172,11 +176,73 @@ final class AppModel {
         return ordered.compactMap { URL(string: $0) }.map { RelayClient(baseURL: $0, token: token) }
     }
 
+    /// One try at one of the relay's addresses, timed for the log.
+    private struct Attempt: Sendable {
+        var client: RelayClient
+        var state: RelayState?
+        var problem: String?
+    }
+
+    private static func attempt(_ client: RelayClient) async -> Attempt {
+        let host = client.baseURL.host ?? client.baseURL.absoluteString
+        let began = Date()
+        do {
+            let state = try await client.state()
+            // Routine polls stay out of the log; a slow answer is what someone will come looking for.
+            let took = Date().timeIntervalSince(began)
+            if took >= 1 {
+                connectionLog.notice("Relay at \(host, privacy: .public) was slow to answer: \(took, format: .fixed(precision: 2)) s")
+            } else {
+                connectionLog.debug("Relay at \(host, privacy: .public) answered in \(took, format: .fixed(precision: 2)) s")
+            }
+            return Attempt(client: client, state: state, problem: nil)
+        } catch {
+            let cancelled = (error as? URLError)?.code == .cancelled || error is CancellationError
+            if !cancelled {
+                connectionLog.error("Relay at \(host, privacy: .public) failed after \(Date().timeIntervalSince(began), format: .fixed(precision: 2)) s: \(error.localizedDescription, privacy: .public)")
+            }
+            return Attempt(client: client, state: nil, problem: cancelled ? nil : "\(host): \(error.localizedDescription)")
+        }
+    }
+
+    /// Reads the relay's state. The address that last worked is tried by itself; when there
+    /// is none yet, or it fails, all the others are tried at once and the first to answer wins,
+    /// so an address that is out of reach (the home one, away from home) costs no waiting.
+    private func reachRelay() async -> (winner: Attempt?, problems: [String]) {
+        var candidates = clients()
+        var problems: [String] = []
+        if activeURL != nil, let known = candidates.first {
+            let tried = await AppModel.attempt(known)
+            if tried.state != nil { return (tried, []) }
+            if let problem = tried.problem { problems.append(problem) }
+            candidates.removeFirst()
+        }
+        guard !candidates.isEmpty else { return (nil, problems) }
+        let racing = candidates
+        let raced: (Attempt?, [String]) = await withTaskGroup(of: Attempt.self) { group in
+            for client in racing { group.addTask { await AppModel.attempt(client) } }
+            var failed: [String] = []
+            for await result in group {
+                if result.state != nil {
+                    group.cancelAll()
+                    return (result, failed)
+                }
+                if let problem = result.problem { failed.append(problem) }
+            }
+            return (nil, failed)
+        }
+        return (raced.0, problems + raced.1)
+    }
+
     func refresh(includeHistory: Bool) async {
         var lastError: Error?
-        for client in clients() {
+        let reached = await reachRelay()
+        if let winner = reached.winner, let fresh = winner.state {
+            let client = winner.client
             do {
-                let fresh = try await client.state()
+                if activeURL != client.baseURL.absoluteString {
+                    connectionLog.notice("Connected to the relay at \(client.baseURL.host ?? "", privacy: .public)")
+                }
                 activeURL = client.baseURL.absoluteString
                 state = fresh
                 // The relay knows where the grill is; keep that as this phone's fallback.
@@ -194,8 +260,15 @@ final class AppModel {
                 LiveActivityManager.shared.sync(with: fresh, settings: settings, viaRelay: true)
                 return
             } catch {
-                lastError = error
+                // The readings arrived; only the history did not. Stay connected and fetch it next time.
+                connectionLog.error("History from \(client.baseURL.host ?? "", privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                LiveActivityManager.shared.sync(with: fresh, settings: settings, viaRelay: true)
+                return
             }
+        } else if !reached.problems.isEmpty {
+            // Every address failed: look for another way in, and say why for each.
+            activeURL = nil
+            lastError = RelayClient.Failure.http(0, reached.problems.joined(separator: "\n"))
         }
         if !settings.grillHost.isEmpty, await refreshDirect() { return }
         if let lastError {
