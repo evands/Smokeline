@@ -48,6 +48,28 @@ private func timerError(_ error: Error) -> Error {
     }
 }
 
+private func pairingError(_ error: Error) -> Error {
+    switch error as? PairingDesk.Problem {
+    case .tooSoon(let seconds):
+        return HTTPError(.tooManyRequests, message: "Another pairing request was just made. Try again in \(seconds) seconds.")
+    case .expired:
+        return HTTPError(.gone, message: "That code has expired. Start again.")
+    case .wrongCode(let left):
+        return HTTPError(.forbidden, message: "That is not the code on the Mac. \(left) \(left == 1 ? "try" : "tries") left.")
+    case .locked:
+        return HTTPError(.forbidden, message: "Too many wrong codes. Start again.")
+    case .paused(let seconds):
+        return HTTPError(.tooManyRequests,
+                         message: "Too many wrong codes. Pairing is paused for \(max(1, (seconds + 59) / 60)) minutes.")
+    case nil:
+        return error
+    }
+}
+
+private struct GrillName: Codable {
+    var name: String
+}
+
 private struct Count: Encodable {
     var delivered: Int
 }
@@ -55,6 +77,20 @@ private struct Count: Encodable {
 func makeRouter(core: RelayCore, token: String) -> Router<BasicRequestContext> {
     let router = Router()
     router.get("health") { _, _ in "ok" }
+
+    // Pairing is how a phone gets the secret, so these two cannot ask for it.
+    // The code shown on this computer's screen is what protects them.
+    let pairing = router.group("pair")
+
+    pairing.post("request") { request, _ in
+        let asked = try await body(Pairing.Request.self, from: request)
+        do { return try json(try await core.pairRequest(asked)) } catch { throw pairingError(error) }
+    }
+
+    pairing.post("confirm") { request, _ in
+        let confirmation = try await body(Pairing.Confirmation.self, from: request)
+        do { return try json(try await core.pairConfirm(confirmation)) } catch { throw pairingError(error) }
+    }
 
     let api = router.group("v1").add(middleware: TokenAuth(token: token))
 
@@ -79,6 +115,15 @@ func makeRouter(core: RelayCore, token: String) -> Router<BasicRequestContext> {
             throw HTTPError(.badGateway, message: "The grill did not take the command: \(error.localizedDescription)")
         }
         return Response(status: .noContent)
+    }
+
+    api.put("grill") { request, _ in
+        let asked = try await body(GrillName.self, from: request)
+        do {
+            return try json(GrillName(name: try await core.setGrillName(asked.name)))
+        } catch is RelayCore.NameProblem {
+            throw HTTPError(.badRequest, message: "The grill needs a name.")
+        }
     }
 
     api.put("timers/presets") { request, _ in

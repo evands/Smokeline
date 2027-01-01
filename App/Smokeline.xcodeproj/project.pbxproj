@@ -15,10 +15,12 @@
 		496B1DC685CECE5C3FB562C3 /* CookLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A54705EF428F941C9638DD3 /* CookLiveActivity.swift */; };
 		55A005BF491E0380E6B8C2CA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4733BBBE7575E9441D404AB0 /* SettingsView.swift */; };
 		6165FEC3FD68AC20667A260C /* CookActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25C2D1431989B199CE78C46 /* CookActivityAttributes.swift */; };
+		8526D702ADF6ADA22445F063 /* RelayBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6F54844D6AE5B741EFF46F /* RelayBrowser.swift */; };
 		89E5184962764937E8E3FCF9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B9876422ACF38D0A0FF8C16 /* RootView.swift */; };
 		9BD86E77191CE56980592B40 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F3A5B5E2B0AD3A830D1B6A /* LiveActivityManager.swift */; };
 		9DD6662E46BC7F5DF73ADEA2 /* SmokelineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D20A0EFEB1C1EEDB5CB002 /* SmokelineApp.swift */; };
 		9F6B78FA21AF6BA9DFE01155 /* TimersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08613D43CCA041E32244FAA /* TimersView.swift */; };
+		A22E642BF57F2FCD860E56B7 /* PairCodeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C0A2644DFA57CA7E5E5DA2F /* PairCodeSheet.swift */; };
 		AC8B486739261DF068CEA077 /* GrillKit in Frameworks */ = {isa = PBXBuildFile; productRef = 835E4CED5253857E5982EE32 /* GrillKit */; };
 		B090727E70941452530C8533 /* SmokelineWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AAAD3024A61B37A752DB6B /* SmokelineWidgetsBundle.swift */; };
 		B2F655124BB091087A6BA5EE /* ProbeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9396E20E551AFA5109C3D45 /* ProbeSheet.swift */; };
@@ -59,6 +61,7 @@
 /* Begin PBXFileReference section */
 		1EA208DBA4CEFC99D6253BCE /* SetpointSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetpointSheet.swift; sourceTree = "<group>"; };
 		27916D78D1DBA7EA2EAA962B /* TempEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempEntry.swift; sourceTree = "<group>"; };
+		2C0A2644DFA57CA7E5E5DA2F /* PairCodeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairCodeSheet.swift; sourceTree = "<group>"; };
 		39D20A0EFEB1C1EEDB5CB002 /* SmokelineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokelineApp.swift; sourceTree = "<group>"; };
 		3B9876422ACF38D0A0FF8C16 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		4733BBBE7575E9441D404AB0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -70,6 +73,7 @@
 		7DE1144142B98214A30BCBC8 /* RelayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayClient.swift; sourceTree = "<group>"; };
 		871B52A629C4D3A896FEF7E0 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		8999D4ED06EAA033DEAE14C8 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		8D6F54844D6AE5B741EFF46F /* RelayBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayBrowser.swift; sourceTree = "<group>"; };
 		903173E9831648EC17F32DA1 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		A25C2D1431989B199CE78C46 /* CookActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookActivityAttributes.swift; sourceTree = "<group>"; };
 		B1AAAD3024A61B37A752DB6B /* SmokelineWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokelineWidgetsBundle.swift; sourceTree = "<group>"; };
@@ -129,6 +133,7 @@
 			children = (
 				8999D4ED06EAA033DEAE14C8 /* DashboardView.swift */,
 				F7D6BDF04DED1DAC03930ECA /* HistoryCard.swift */,
+				2C0A2644DFA57CA7E5E5DA2F /* PairCodeSheet.swift */,
 				B9396E20E551AFA5109C3D45 /* ProbeSheet.swift */,
 				3B9876422ACF38D0A0FF8C16 /* RootView.swift */,
 				1EA208DBA4CEFC99D6253BCE /* SetpointSheet.swift */,
@@ -165,6 +170,7 @@
 				B1E49246448C47A8CE43C620 /* Info.plist */,
 				B28062A2D95F9E37EEB5E8B7 /* Keychain.swift */,
 				69F3A5B5E2B0AD3A830D1B6A /* LiveActivityManager.swift */,
+				8D6F54844D6AE5B741EFF46F /* RelayBrowser.swift */,
 				7DE1144142B98214A30BCBC8 /* RelayClient.swift */,
 				C4CDA4D948EEFE6492761704 /* Smokeline.entitlements */,
 				39D20A0EFEB1C1EEDB5CB002 /* SmokelineApp.swift */,
@@ -299,7 +305,9 @@
 				3D5080605EDD65B6686D700C /* HistoryCard.swift in Sources */,
 				1CEE956ABBFB749D1BEAC6F3 /* Keychain.swift in Sources */,
 				9BD86E77191CE56980592B40 /* LiveActivityManager.swift in Sources */,
+				A22E642BF57F2FCD860E56B7 /* PairCodeSheet.swift in Sources */,
 				B2F655124BB091087A6BA5EE /* ProbeSheet.swift in Sources */,
+				8526D702ADF6ADA22445F063 /* RelayBrowser.swift in Sources */,
 				32E2858F70CEB73A518C83E8 /* RelayClient.swift in Sources */,
 				89E5184962764937E8E3FCF9 /* RootView.swift in Sources */,
 				D74AD7099D4C4C15FE9D8ACC /* SetpointSheet.swift in Sources */,

@@ -68,6 +68,9 @@ case "run":
         configuration: .init(address: .hostname("0.0.0.0", port: config.port), serverName: "smokeline-relay"))
     log("Listening on port \(config.port).")
 
+    // Phones on the local network find the relay by this advertisement.
+    await core.advertise()
+
     do {
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask { await core.run() }

@@ -47,6 +47,9 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         NSLocalNetworkUsageDescription: Smokeline talks to your grill and to its relay on your home network.
+        # The relay advertises itself with this Bonjour service so the app can find it.
+        NSBonjourServices:
+          - _smokeline._tcp
         # The grill and the relay speak plain HTTP on the home network or the tailnet.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

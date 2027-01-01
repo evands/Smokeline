@@ -106,13 +106,16 @@ actor RelayCore {
         log(message + hint + " (repeats are logged every 10 minutes)")
     }
 
-    private let config: RelayConfig
+    private var config: RelayConfig
+    private var advertiser: Advertiser?
     private let grill: GrillClient
     private let apns: APNs?
     private let stateFile = RelayConfig.directory.appendingPathComponent("state.json")
     private let historyFile = RelayConfig.directory.appendingPathComponent("history.json")
 
     private var p = Persisted()
+    private var desk = PairingDesk()
+    private var codeWindow = CodeWindow()
     private var history: [HistoryPoint] = []
     private var status: GrillStatus?
     private var online = false
@@ -400,7 +403,7 @@ actor RelayCore {
                 p.devices[device.id]?.activityStarted = nil
             }
         case .failed(let why):
-            logFailure("Live Activity \(event) push failed: \(why)")
+            logFailure("Live Activity \(event) push to \(device.id.prefix(8)) failed: \(why)")
         }
     }
 
@@ -458,7 +461,7 @@ actor RelayCore {
                 log("Notification token for \(device.id.prefix(8)) is no longer valid; dropping it.")
                 p.devices[device.id]?.alertToken = nil
             case .failed(let why):
-                logFailure("Notification push failed: \(why)")
+                logFailure("Notification push to \(device.id.prefix(8)) failed: \(why)")
             }
         }
         return delivered
@@ -529,6 +532,72 @@ actor RelayCore {
         save(force: true)
         await pushLive(now: now, urgent: true)
         return p.cook
+    }
+
+    // MARK: Grill name and discovery
+
+    enum NameProblem: Error { case empty }
+
+    /// Renames the grill for every phone. Returns the name as kept.
+    func setGrillName(_ raw: String) throws -> String {
+        let name = cleanedName(raw)
+        guard !name.isEmpty else { throw NameProblem.empty }
+        guard name != config.grillName else { return name }
+        // Re-read the file so that an edit made to it since this relay started is not undone.
+        var onDisk = (try? JSONDecoder().decode(RelayConfig.self, from: Data(contentsOf: RelayConfig.file))) ?? config
+        onDisk.grillName = name
+        try onDisk.save()
+        config.grillName = name
+        log("The grill is now called “\(name)”.")
+        advertise()
+        return name
+    }
+
+    /// Announces this relay on the local network, under the grill's current name.
+    func advertise() {
+        let url = config.advertise.first { URL(string: $0)?.host?.hasSuffix(".local") == true } ?? config.advertise.first
+        advertiser = nil
+        advertiser = url.flatMap { Advertiser(port: config.port, grillName: config.grillName, url: $0) }
+        if advertiser == nil {
+            log("Could not advertise on the local network; pair with “smokeline-relay pair” instead.")
+        }
+    }
+
+    // MARK: Pairing
+
+    /// Opens a pairing request and shows its code on this computer.
+    func pairRequest(_ request: Pairing.Request) throws -> Pairing.Ticket {
+        let open: PairingDesk.Open
+        do {
+            open = try desk.request(deviceName: request.deviceName, now: Int(Date().timeIntervalSince1970))
+        } catch {
+            if case .paused = error as? PairingDesk.Problem {
+                logFailure("Pairing is paused for up to an hour: too many wrong codes were sent.")
+            }
+            throw error
+        }
+        log("Pairing code for “\(open.deviceName)”: \(Pairing.spaced(open.code)). It lasts \(PairingDesk.lifetime / 60) minutes.")
+        if !codeWindow.show(deviceName: open.deviceName, code: open.code, seconds: PairingDesk.lifetime) {
+            log("Could not show the code on this Mac's screen. Use the one in this log.")
+        }
+        return Pairing.Ticket(id: open.id, expiresIn: PairingDesk.lifetime)
+    }
+
+    /// Hands the relay's secret to a phone that sent the right code.
+    func pairConfirm(_ confirmation: Pairing.Confirmation) throws -> Pairing.Grant {
+        let name = desk.open?.deviceName ?? "a phone"
+        do {
+            try desk.confirm(id: confirmation.id, code: confirmation.code, now: Int(Date().timeIntervalSince1970))
+        } catch {
+            if desk.open == nil { codeWindow.close() }
+            if error as? PairingDesk.Problem == .locked {
+                log("Pairing with “\(name)” was refused after \(PairingDesk.attempts) wrong codes.")
+            }
+            throw error
+        }
+        codeWindow.close()
+        log("Paired with “\(name)”.")
+        return Pairing.Grant(token: config.authToken, urls: config.advertise)
     }
 
     // MARK: Timers

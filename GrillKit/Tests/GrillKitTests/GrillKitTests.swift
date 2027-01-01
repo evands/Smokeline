@@ -321,3 +321,91 @@ private func reading(pit: Int? = 225, set: Int? = 225, probes: [Int?] = [nil, ni
         #expect(TimerEngine.next(timers)?.name == "B")
     }
 }
+
+@Suite struct PairingTests {
+    @Test func theRightCodePairsOnce() throws {
+        var desk = PairingDesk()
+        let open = try desk.request(deviceName: "Phone", now: 1000, code: "482913")
+        try desk.confirm(id: open.id, code: "482 913", now: 1030)
+        #expect(desk.open == nil)
+        // The same code cannot be used a second time.
+        #expect(throws: PairingDesk.Problem.expired) { try desk.confirm(id: open.id, code: "482913", now: 1031) }
+    }
+
+    @Test func wrongCodesRunOut() throws {
+        var desk = PairingDesk()
+        let open = try desk.request(deviceName: "Phone", now: 0, code: "111111")
+        for left in stride(from: PairingDesk.attempts - 1, to: 0, by: -1) {
+            #expect(throws: PairingDesk.Problem.wrongCode(attemptsLeft: left)) {
+                try desk.confirm(id: open.id, code: "000000", now: 5)
+            }
+        }
+        #expect(throws: PairingDesk.Problem.locked) { try desk.confirm(id: open.id, code: "000000", now: 5) }
+        // Even the right code is refused after that.
+        #expect(throws: PairingDesk.Problem.expired) { try desk.confirm(id: open.id, code: "111111", now: 6) }
+    }
+
+    @Test func codesExpire() throws {
+        var desk = PairingDesk()
+        let open = try desk.request(deviceName: "Phone", now: 0, code: "111111")
+        #expect(throws: PairingDesk.Problem.expired) {
+            try desk.confirm(id: open.id, code: "111111", now: PairingDesk.lifetime + 1)
+        }
+        #expect(desk.open == nil)
+    }
+
+    @Test func aDifferentRequestCannotUseTheCode() throws {
+        var desk = PairingDesk()
+        _ = try desk.request(deviceName: "Phone", now: 0, code: "111111")
+        #expect(throws: PairingDesk.Problem.expired) { try desk.confirm(id: "someone-else", code: "111111", now: 1) }
+        // A wrong id does not use up the real request's tries.
+        #expect(desk.open?.attemptsLeft == PairingDesk.attempts)
+    }
+
+    @Test func requestsCannotBeChurned() throws {
+        var desk = PairingDesk()
+        let first = try desk.request(deviceName: "Phone", now: 100)
+        #expect(throws: PairingDesk.Problem.tooSoon(retryAfter: PairingDesk.spacing - 3)) {
+            _ = try desk.request(deviceName: "Other", now: 103)
+        }
+        #expect(desk.open == first)
+        let second = try desk.request(deviceName: "Other", now: 100 + PairingDesk.spacing)
+        #expect(second.id != first.id)
+        // The replaced request is dead.
+        #expect(throws: PairingDesk.Problem.expired) { try desk.confirm(id: first.id, code: first.code, now: 111) }
+    }
+
+    @Test func manyWrongCodesPausePairing() throws {
+        var desk = PairingDesk()
+        var now = 0
+        for _ in 0..<(PairingDesk.wrongLimit / PairingDesk.attempts) {
+            let open = try desk.request(deviceName: "Guesser", now: now, code: "111111")
+            for _ in 0..<PairingDesk.attempts { try? desk.confirm(id: open.id, code: "000000", now: now) }
+            now += PairingDesk.spacing
+        }
+        #expect(throws: PairingDesk.Problem.paused(retryAfter: PairingDesk.wrongWindow - now)) {
+            _ = try desk.request(deviceName: "Guesser", now: now)
+        }
+        // An hour after the first wrong code, pairing works again.
+        let later = try desk.request(deviceName: "Phone", now: PairingDesk.wrongWindow, code: "222222")
+        try desk.confirm(id: later.id, code: "222222", now: PairingDesk.wrongWindow + 1)
+    }
+
+    @Test func generatedCodesAreSixDigits() throws {
+        var desk = PairingDesk()
+        for i in 0..<50 {
+            let open = try desk.request(deviceName: "Phone", now: i * 100)
+            #expect(open.code.count == 6)
+            let digitsOnly = open.code.allSatisfy { $0.isNumber }
+            #expect(digitsOnly)
+        }
+        #expect(Pairing.spaced("048213") == "048 213")
+    }
+
+    @Test func deviceNamesAreMadeSafeToShow() {
+        #expect(Pairing.displayName("  Kitchen iPhone\n") == "Kitchen iPhone")
+        #expect(Pairing.displayName("a\u{0007}b\tc") == "abc")
+        #expect(Pairing.displayName("") == "A phone")
+        #expect(Pairing.displayName(String(repeating: "x", count: 500)).count == 40)
+    }
+}

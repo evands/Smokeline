@@ -28,6 +28,8 @@ final class AppModel {
         var grillHost = ""
         var celsius = Locale.current.measurementSystem != .us
         var autoStartActivity = true
+        /// The grill's name when there is no relay to keep it. Optional so older saved settings still load.
+        var grillName: String?
     }
 
     private(set) var settings: Settings
@@ -95,8 +97,14 @@ final class AppModel {
         guard url.scheme == "smokeline", url.host == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let secret = items.first(where: { $0.name == "token" })?.value, !secret.isEmpty else { return false }
-        let urls = items.filter { $0.name == "url" }.compactMap(\.value).filter { URL(string: $0)?.host != nil }
-        guard !urls.isEmpty else { return false }
+        return pair(urls: items.filter { $0.name == "url" }.compactMap(\.value), token: secret)
+    }
+
+    /// Connects to a relay at these addresses with its secret. Returns false when no address is usable.
+    @discardableResult
+    func pair(urls candidates: [String], token secret: String) -> Bool {
+        let urls = candidates.filter { URL(string: $0)?.host != nil }
+        guard !urls.isEmpty, !secret.isEmpty else { return false }
         Keychain.saveToken(secret)
         token = secret
         hasToken = true
@@ -201,7 +209,7 @@ final class AppModel {
                                         probes: probes, updated: now)
             let fresh = RelayState(status: status, online: true, lastSeen: now,
                                    cookStarted: status.isOn ? (state?.cookStarted ?? now) : nil, config: config,
-                                   live: live, pushReady: false, grillName: state?.grillName ?? "Smoker",
+                                   live: live, pushReady: false, grillName: settings.grillName ?? state?.grillName ?? "Smoker",
                                    recentAlerts: state?.recentAlerts ?? [])
             state = fresh
             link = .direct
@@ -245,6 +253,24 @@ final class AppModel {
             // Without the relay there is nowhere to keep this but here, and nothing to alert from.
             directConfig = config.normalized()
             state?.config = directConfig
+        }
+    }
+
+    /// Renames the grill: on the relay, for every phone, or on this phone when there is no relay.
+    func renameGrill(_ raw: String) async {
+        let name = cleanedName(raw)
+        guard !name.isEmpty else { return }
+        if usingRelay, let client = clients().first {
+            do {
+                state?.grillName = try await client.setGrillName(name)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        } else if hasToken {
+            errorMessage = "The name is kept on the relay, which this phone cannot reach right now."
+        } else {
+            update { $0.grillName = name }
+            state?.grillName = name
         }
     }
 

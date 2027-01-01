@@ -340,7 +340,7 @@ cd Smokeline</pre></div>
         </li>
         <li>
           <h3>Pair the phone</h3>
-          <p>This prints a link and writes a QR code. Scan it with the iPhone's camera.</p>
+          <p>On the same Wi-Fi, the app finds the relay by itself. Tap it, then type the six-digit code the Mac shows. Away from home, this prints a link and a QR code to scan instead.</p>
           <div class="code"><pre>.build/release/smokeline-relay pair</pre></div>
         </li>
         <li>
@@ -364,8 +364,8 @@ cd Smokeline</pre></div>
         <h3>Not yet proven</h3>
         <ul>
           <li><strong>One grill so far.</strong> Built against a single smoker (control board family &ldquo;LFS&rdquo;, module firmware 0.2.3). Others may differ.</li>
-          <li><strong>Commands to the grill.</strong> Setting the temperature and shutting down match the grill's own protocol and pass the tests, but have not been sent to a real grill yet.</li>
-          <li><strong>Pushes to a real phone.</strong> Alerts and background Lock Screen updates are written and exercised in the simulator, not yet on a device.</li>
+          <li><strong>Shutting down from the app.</strong> Setting the temperature has been used on a real grill mid-cook. Shutdown and priming match the grill's own protocol and pass the tests, but have not been sent to one yet.</li>
+          <li><strong>Pushes on a real phone.</strong> Apple accepts the relay's pushes for a real iPhone, but alerts and background Lock Screen updates have not each been watched arriving on one yet.</li>
         </ul>
       </div>
       <div class="panel">

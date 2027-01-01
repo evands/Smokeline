@@ -9,10 +9,12 @@ struct SettingsView: View {
     @State private var pairingLink = ""
     @State private var testResult: String?
     @State private var confirmingUnpair = false
+    @State private var grillName = ""
 
     var body: some View {
         NavigationStack {
             Form {
+                grill
                 connection
                 notifications
                 if let config = model.state?.config, model.usingRelay {
@@ -27,8 +29,45 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .onAppear { grillHost = model.settings.grillHost }
+            .onAppear {
+                grillHost = model.settings.grillHost
+                grillName = model.state?.grillName ?? ""
+            }
             .task { await model.refreshNotificationSettings() }
+        }
+    }
+
+    // MARK: Grill
+
+    private var nameChanged: Bool {
+        let typed = cleanedName(grillName)
+        return !typed.isEmpty && typed != model.state?.grillName
+    }
+
+    private func saveName() {
+        guard nameChanged else { return }
+        Task {
+            await model.renameGrill(grillName)
+            grillName = model.state?.grillName ?? grillName
+        }
+    }
+
+    private var grill: some View {
+        Section {
+            HStack {
+                TextField("Name", text: $grillName)
+                    .submitLabel(.done)
+                    .onSubmit(saveName)
+                if nameChanged {
+                    Button("Save", action: saveName).buttonStyle(.borderless)
+                }
+            }
+        } header: {
+            Text("Grill")
+        } footer: {
+            Text(model.hasToken
+                 ? "Shown at the top of the app. The name is kept on the relay, so every paired phone sees it."
+                 : "Shown at the top of the app.")
         }
     }
 
