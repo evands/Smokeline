@@ -42,6 +42,8 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        # Portrait only, so the app must say it needs the whole screen.
+        UIRequiresFullScreen: true
         UIBackgroundModes:
           - remote-notification
         NSSupportsLiveActivities: true

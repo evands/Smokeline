@@ -519,7 +519,8 @@ actor RelayCore {
         RelayState(status: status, online: online, lastSeen: lastSeen, cookStarted: p.cookStarted,
                    config: p.cook, live: liveState(now: now), pushReady: apns != nil,
                    grillName: config.grillName, recentAlerts: p.recentAlerts,
-                   presets: p.presets, timers: p.timers.sorted { $0.due < $1.due })
+                   presets: p.presets, timers: p.timers.sorted { $0.due < $1.due },
+                   grillHost: config.grillHost)
     }
 
     func history(since: Int) -> [HistoryPoint] {

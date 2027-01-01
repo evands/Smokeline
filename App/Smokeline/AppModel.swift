@@ -30,6 +30,8 @@ final class AppModel {
         var autoStartActivity = true
         /// The grill's name when there is no relay to keep it. Optional so older saved settings still load.
         var grillName: String?
+        /// True when `grillHost` was filled in from the relay and not typed here.
+        var grillHostFromRelay: Bool?
     }
 
     private(set) var settings: Settings
@@ -126,7 +128,12 @@ final class AppModel {
         activeURL = nil
         state = nil
         history = []
-        update { $0.relayURLs = [] }
+        update {
+            $0.relayURLs = []
+            // An address that came from that relay goes with it, so the app returns to setup.
+            if $0.grillHostFromRelay == true { $0.grillHost = "" }
+            $0.grillHostFromRelay = nil
+        }
         link = isConfigured ? .connecting : .unconfigured
     }
 
@@ -172,6 +179,13 @@ final class AppModel {
                 let fresh = try await client.state()
                 activeURL = client.baseURL.absoluteString
                 state = fresh
+                // The relay knows where the grill is; keep that as this phone's fallback.
+                if let host = fresh.grillHost, !host.isEmpty {
+                    update {
+                        $0.grillHost = host
+                        $0.grillHostFromRelay = true
+                    }
+                }
                 link = .relay(client.baseURL.host ?? client.baseURL.absoluteString)
                 if includeHistory || history.isEmpty {
                     let newer = try await client.history(since: history.last?.t ?? 0)

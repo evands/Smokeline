@@ -77,16 +77,8 @@ struct SettingsView: View {
         Section {
             LabeledContent("Status", value: linkText)
             if model.hasToken {
-                ForEach(model.settings.relayURLs, id: \.self) { url in
-                    LabeledContent("Relay", value: URL(string: url)?.host ?? url)
-                }
-                Button("Disconnect from the relay", role: .destructive) { confirmingUnpair = true }
-                    .confirmationDialog("Disconnect from the relay?", isPresented: $confirmingUnpair,
-                                        titleVisibility: .visible) {
-                        Button("Disconnect", role: .destructive) { model.unpair() }
-                    } message: {
-                        Text("This phone stops receiving alerts until it is paired again.")
-                    }
+                LabeledContent("Grill address", value: model.settings.grillHost.isEmpty ? "Not known yet" : model.settings.grillHost)
+                NavigationLink("Relay") { relayDetails }
             } else {
                 TextField("smokeline://pair?…", text: $pairingLink)
                     .textInputAutocapitalization(.never)
@@ -102,17 +94,54 @@ struct SettingsView: View {
                 }
                 .disabled(pairingLink.isEmpty)
             }
-            TextField("Grill address", text: $grillHost)
-                .keyboardType(.numbersAndPunctuation)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .onSubmit { model.update { $0.grillHost = grillHost.trimmingCharacters(in: .whitespaces) } }
-                .onDisappear { model.update { $0.grillHost = grillHost.trimmingCharacters(in: .whitespaces) } }
+            if !model.hasToken {
+                TextField("Grill address", text: $grillHost)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { model.update { $0.grillHost = grillHost.trimmingCharacters(in: .whitespaces) } }
+                    .onDisappear { model.update { $0.grillHost = grillHost.trimmingCharacters(in: .whitespaces) } }
+            }
         } header: {
             Text("Connection")
         } footer: {
-            Text("The grill address is the fallback for when the relay is out of reach on your home Wi-Fi.")
+            Text(model.hasToken
+                 ? "The grill address comes from the relay. The app reads the grill directly at that address when the relay is out of reach on your home Wi-Fi."
+                 : "With no relay, the app reads the grill at this address while it is open on your home Wi-Fi.")
         }
+    }
+
+    /// The relay's addresses, and the way out. Kept a level down so it is not tapped by accident.
+    private var relayDetails: some View {
+        Form {
+            Section {
+                ForEach(model.settings.relayURLs, id: \.self) { url in
+                    Text(URL(string: url)?.host ?? url)
+                }
+            } header: {
+                Text("Addresses")
+            } footer: {
+                Text("The app tries these in order.")
+            }
+            Section {
+                Button("Disconnect from the relay", role: .destructive) { confirmingUnpair = true }
+                    .confirmationDialog("Disconnect from the relay?", isPresented: $confirmingUnpair,
+                                        titleVisibility: .visible) {
+                        Button("Disconnect", role: .destructive) {
+                            model.unpair()
+                            dismiss()
+                        }
+                    } message: {
+                        Text("This phone stops receiving alerts until it is paired again.")
+                    }
+            } footer: {
+                Text("Only needed to move this phone to a different relay.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle("Relay")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var linkText: String {
@@ -146,11 +175,8 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
-            if model.usingRelay {
-                Button("Send a Time Sensitive test") { test(.timeSensitive) }
-                if model.criticalAllowed {
-                    Button("Send a Critical test") { test(.critical) }
-                }
+            if model.usingRelay, model.criticalAllowed {
+                Button("Send a Critical test") { test(.critical) }
             }
             if let testResult {
                 Text(testResult)

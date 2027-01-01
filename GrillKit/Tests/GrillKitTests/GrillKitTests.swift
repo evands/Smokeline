@@ -409,3 +409,47 @@ private func reading(pit: Int? = 225, set: Int? = 225, probes: [Int?] = [nil, ni
         #expect(Pairing.displayName(String(repeating: "x", count: 500)).count == 40)
     }
 }
+
+@Suite struct SubnetTests {
+    private func ip(_ a: UInt32, _ b: UInt32, _ c: UInt32, _ d: UInt32) -> UInt32 { a << 24 | b << 16 | c << 8 | d }
+
+    @Test func aHomeNetworkIsSearchedWhole() {
+        let (hosts, narrowed) = Subnet.hosts(address: ip(192, 168, 1, 20), mask: 0xFFFF_FF00)
+        #expect(!narrowed)
+        #expect(hosts.count == 253)
+        #expect(hosts.first == ip(192, 168, 1, 1))
+        #expect(hosts.last == ip(192, 168, 1, 254))
+        #expect(!hosts.contains(ip(192, 168, 1, 20)))
+        #expect(Subnet.name(address: ip(192, 168, 1, 20), mask: 0xFFFF_FF00, narrowed: false) == "192.168.1.0/24")
+    }
+
+    @Test func aSlash22IsStillSearchedWhole() {
+        let (hosts, narrowed) = Subnet.hosts(address: ip(10, 0, 5, 9), mask: 0xFFFF_FC00)
+        #expect(!narrowed)
+        #expect(hosts.count == 1021)
+        #expect(hosts.first == ip(10, 0, 4, 1))
+        #expect(hosts.last == ip(10, 0, 7, 254))
+    }
+
+    @Test func aHugeNetworkIsNarrowedToItsNeighbours() {
+        let (hosts, narrowed) = Subnet.hosts(address: ip(10, 3, 7, 28), mask: 0xFF00_0000)
+        #expect(narrowed)
+        #expect(hosts.count == 253)
+        #expect(hosts.allSatisfy { $0 >> 8 == ip(10, 3, 7, 0) >> 8 })
+        #expect(Subnet.name(address: ip(10, 3, 7, 28), mask: 0xFF00_0000, narrowed: true) == "10.3.7.0/24")
+    }
+
+    @Test func tinyNetworksHaveNothingToSearch() {
+        #expect(Subnet.hosts(address: ip(10, 0, 0, 1), mask: 0xFFFF_FFFF).hosts.isEmpty)
+        #expect(Subnet.hosts(address: ip(10, 0, 0, 1), mask: 0xFFFF_FFFE).hosts.isEmpty)
+        #expect(Subnet.hosts(address: ip(10, 0, 0, 1), mask: 0xFFFF_FFFC).hosts == [ip(10, 0, 0, 2)])
+        #expect(Subnet.text(ip(172, 16, 254, 3)) == "172.16.254.3")
+    }
+
+    @Test func onlyAGrillsAnswerParses() throws {
+        #expect(throws: (any Error).self) { try GrillClient.parseState(Data("<html>printer</html>".utf8)) }
+        #expect(throws: (any Error).self) { try GrillClient.parseState(Data(#"{"id":"some-plug"}"#.utf8)) }
+        // The right shape with no reading yet is still a grill.
+        #expect(try GrillClient.parseState(Data(#"{"sc_11":"","sc_12":""}"#.utf8)) == nil)
+    }
+}

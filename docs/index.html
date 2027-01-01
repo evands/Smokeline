@@ -328,10 +328,10 @@
 cd Smokeline</pre></div>
         </li>
         <li>
-          <h3>Build the relay and point it at the grill</h3>
-          <p>Use your grill's address. The first run writes its settings and a random access token.</p>
+          <h3>Build the relay and let it find the grill</h3>
+          <p>The first run looks for the grill on your network and asks before using it, then writes its settings and a random access token. Add <code>--grill 192.168.1.50</code> to give the address yourself.</p>
           <div class="code"><pre>cd Relay &amp;&amp; swift build -c release
-.build/release/smokeline-relay run --grill 192.168.1.50</pre></div>
+.build/release/smokeline-relay run</pre></div>
         </li>
         <li>
           <h3>Build the app</h3>

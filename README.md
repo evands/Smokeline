@@ -27,7 +27,7 @@ Give the grill a fixed address in your router. Anything on the network can contr
 
 ## The relay
 
-Needs macOS 14 or later and Swift 6.2 or later. The examples use `192.168.1.50` for the grill.
+Needs macOS 14 or later and Swift 6.2 or later.
 
 Build it and put it in place:
 
@@ -35,13 +35,15 @@ Build it and put it in place:
 cd Relay && swift build -c release && mkdir -p "$HOME/Library/Application Support/Smokeline/bin" && cp .build/release/smokeline-relay "$HOME/Library/Application Support/Smokeline/bin/"
 ```
 
-Run it once by hand with the grill's address. This writes the settings file, including a random access token:
+Run it once by hand. The first time, it looks for the grill on this Mac's network, shows what it found and asks which to use. It then writes the settings file, including a random access token:
 
 ```bash
-"$HOME/Library/Application Support/Smokeline/bin/smokeline-relay" run --grill 192.168.1.50
+"$HOME/Library/Application Support/Smokeline/bin/smokeline-relay" run
 ```
 
-macOS asks once whether the program may reach devices on your local network; allow it.
+macOS asks once whether the program may reach devices on your local network; allow it, and run it again if the first search came back empty.
+
+The search asks every address on the Mac's own Wi-Fi or Ethernet network for its status, once. It only reads. `smokeline-relay find` runs the search alone. If the grill is on a different network from the Mac, give its address instead: `smokeline-relay run --grill 192.168.1.50`.
 
 Everything it keeps is in `~/Library/Application Support/Smokeline` (or `$SMOKELINE_HOME`):
 

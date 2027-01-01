@@ -34,7 +34,7 @@ struct RelayConfig: Codable {
         case needsGrillAddress
 
         var description: String {
-            "No settings yet. Start the relay once with the grill's address: smokeline-relay run --grill <address>"
+            "No settings yet. Start the relay first: smokeline-relay run"
         }
     }
 

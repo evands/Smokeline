@@ -5,6 +5,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 // smokeline-relay run [--grill <address>]   Poll the grill and serve the app. The default.
+//                                           The first time, it looks for the grill when no address is given.
+// smokeline-relay find                      List the grills on this network.
 // smokeline-relay pair                      Show the link and QR code that set the app up.
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -16,9 +18,21 @@ func option(_ name: String) -> String? {
     return arguments[i + 1]
 }
 
+if command == "find" {
+    _ = await Scanner.search()
+    exit(0)
+}
+
 let config: RelayConfig
 do {
-    config = try RelayConfig.loadOrCreate(grillHost: option("--grill"))
+    do {
+        config = try RelayConfig.loadOrCreate(grillHost: option("--grill"))
+    } catch RelayConfig.SetupError.needsGrillAddress where command == "run" {
+        // First run with no address given: look for the grill.
+        guard let address = await Scanner.choose() else { exit(2) }
+        print("Using the grill at \(address). It is saved in \(RelayConfig.file.path).")
+        config = try RelayConfig.loadOrCreate(grillHost: address)
+    }
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8))
     exit(2)
@@ -85,6 +99,6 @@ case "run":
     }
 
 default:
-    FileHandle.standardError.write(Data("Unknown command “\(command)”. Use run or pair.\n".utf8))
+    FileHandle.standardError.write(Data("Unknown command “\(command)”. Use run, find or pair.\n".utf8))
     exit(2)
 }

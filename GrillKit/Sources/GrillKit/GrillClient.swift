@@ -43,7 +43,12 @@ public struct GrillClient: Sendable {
     /// The current status, or nil when the module has no complete reading yet
     /// (as for a few seconds after a command).
     public func status() async throws -> GrillStatus? {
-        let data = try await call("PB.GetState", body: nil)
+        try GrillClient.parseState(try await call("PB.GetState", body: nil))
+    }
+
+    /// Reads a `PB.GetState` answer. Throws when the data is not one, which is how
+    /// a search tells a grill from everything else that answers on port 80.
+    public static func parseState(_ data: Data) throws -> GrillStatus? {
         let reply = try JSONDecoder().decode(StateReply.self, from: data)
         return GrillStatus.decode(sc11: reply.sc_11, sc12: reply.sc_12)
     }

@@ -226,6 +226,9 @@ public struct RelayState: Codable, Sendable {
     /// Whether the relay has what it needs to send pushes.
     public var pushReady: Bool
     public var grillName: String
+    /// The grill's own address on the home network, so a phone can read it directly
+    /// when the relay is out of reach. Nil from a relay too old to say.
+    public var grillHost: String?
     public var recentAlerts: [SentAlert]
     /// Saved timers.
     public var presets: [TimerPreset]
@@ -234,7 +237,8 @@ public struct RelayState: Codable, Sendable {
 
     public init(status: GrillStatus?, online: Bool, lastSeen: Int?, cookStarted: Int?, config: CookConfig,
                 live: CookContentState, pushReady: Bool, grillName: String, recentAlerts: [SentAlert],
-                presets: [TimerPreset] = [], timers: [RunningTimer] = []) {
+                presets: [TimerPreset] = [], timers: [RunningTimer] = [], grillHost: String? = nil) {
+        self.grillHost = grillHost
         self.presets = presets
         self.timers = timers
         self.grillName = grillName
