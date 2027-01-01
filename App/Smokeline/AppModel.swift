@@ -61,8 +61,11 @@ final class AppModel {
         var since: Date
     }
 
-    /// The grill takes several seconds to report a new setting. Past this, it did not take it.
-    private static let setpointPatience: TimeInterval = 30
+    /// How long the grill gets to report a new setting before the app says it has not.
+    /// A real grill has been seen to take about half a minute.
+    private static let setpointPatience: TimeInterval = 90
+    /// Past this, whatever the grill now reads is simply shown: the moment to report on has gone.
+    private static let setpointForgotten: TimeInterval = 300
 
     let deviceID: String
     private var token: String?
@@ -129,6 +132,10 @@ final class AppModel {
         token = secret
         hasToken = true
         activeURL = nil
+        // Whatever was on screen came from the relay this phone was paired with before.
+        state = nil
+        history = []
+        pendingSetpoint = nil
         update {
             $0.relayURLs = urls
             $0.lastRelayURL = nil
@@ -277,8 +284,10 @@ final class AppModel {
     }
 
     func refresh(includeHistory: Bool) async {
-        // Also here, so a change the grill never confirms is given up on even with no fresh readings.
-        settleSetpoint()
+        // With no fresh readings there is nothing to judge a pending change by; just stop showing an old one.
+        if let pending = pendingSetpoint, Date().timeIntervalSince(pending.since) > AppModel.setpointForgotten {
+            pendingSetpoint = nil
+        }
         var lastError: Error?
         let reached = await reachRelay()
         if let winner = reached.winner, let fresh = winner.state {
@@ -384,23 +393,23 @@ final class AppModel {
         }
     }
 
-    /// Drops the "Setting to" once the grill reports that temperature, and says so if it never does.
+    /// Drops the "Setting to" once the grill reports that temperature, and says so if it does not.
+    ///
+    /// Call this only with readings that have just arrived. Judging by what was on screen
+    /// before, such as on returning to the app, reports a change as missing when it is not.
     private func settleSetpoint() {
         guard let pending = pendingSetpoint else { return }
+        let waited = Date().timeIntervalSince(pending.since)
         let status = state?.status
         if status?.setTemp == pending.value {
             pendingSetpoint = nil
-            Haptics.success()
-        } else if status?.isOn == false {
+            if waited < AppModel.setpointForgotten { Haptics.success() }
+        } else if status?.isOn == false || waited > AppModel.setpointForgotten {
             pendingSetpoint = nil
-        } else if Date().timeIntervalSince(pending.since) > AppModel.setpointPatience {
+        } else if waited > AppModel.setpointPatience, state?.online != false, let now = status?.setTemp {
+            // The grill is answering, has had long enough, and reads something else.
             pendingSetpoint = nil
-            let asked = Temperature.text(pending.value, celsius: celsius)
-            if let now = status?.setTemp {
-                errorMessage = "The grill has not changed to \(asked). It is still set to \(Temperature.text(now, celsius: celsius))."
-            } else {
-                errorMessage = "The grill has not confirmed the change to \(asked)."
-            }
+            errorMessage = "The grill has not changed to \(Temperature.text(pending.value, celsius: celsius)). It is still set to \(Temperature.text(now, celsius: celsius))."
         }
     }
 

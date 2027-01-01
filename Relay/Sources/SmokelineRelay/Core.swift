@@ -177,6 +177,10 @@ actor RelayCore {
                 silentSince = nil
                 searches = 0
                 learnGrillID()
+                // Logged so the time the grill takes to act on a new setting can be read back.
+                if let before = status?.setTemp, let after = reading.setTemp, before != after {
+                    log("The grill now reports a set temperature of \(after)° (was \(before)°).")
+                }
                 status = reading
                 lastSeen = now
                 events += AlertEngine.evaluate(state: &p.engine, status: reading, config: p.cook, now: now)
