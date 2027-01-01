@@ -156,7 +156,7 @@ cd GrillKit && swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/Comm
 ## Not yet proven
 
 - Shutting the grill down from the app, and priming. Setting the temperature has been used on a real grill during a cook; the other commands match the module's own script and the tests, but have not been sent to a grill yet.
-- Lock Screen pushes on a real phone. A Time Sensitive alert has arrived on a real iPhone, and Apple accepts the relay's Live Activity pushes, but the push-started Live Activity, background Lock Screen updates and the Dynamic Island have not each been watched on a device yet.
+- The Live Activity starting by push when the grill turns on. On a real iPhone, Time Sensitive alerts arrive and the Lock Screen and Dynamic Island update live, but the activity has so far only been started from the app.
 - The fan, igniter and auger indicators. The status bytes the vendor's script names for them never changed during a test cook, so the app does not show them. Byte 34, which that script calls "light", read "on" throughout on a grill with no light, so it is the fan or an unused field and is left unread.
 
 ## Licence
