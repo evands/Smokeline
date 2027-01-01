@@ -36,6 +36,8 @@ final class AppModel {
         var grillName: String?
         /// True when `grillHost` was filled in from the relay and not typed here.
         var grillHostFromRelay: Bool?
+        /// The relay address that answered last, kept so the next launch starts with it.
+        var lastRelayURL: String?
     }
 
     private(set) var settings: Settings
@@ -46,6 +48,8 @@ final class AppModel {
     private(set) var notificationStatus: UNAuthorizationStatus = .notDetermined
     private(set) var criticalAllowed = false
     private(set) var timeSensitiveAllowed = false
+    /// How iOS shows this app's banners while the phone is in use. Only the person can change it.
+    private(set) var bannerStyle: UNAlertStyle = .banner
     /// Why this phone cannot receive pushes, when it cannot.
     private(set) var pushProblem: String?
     var errorMessage: String?
@@ -115,7 +119,10 @@ final class AppModel {
         token = secret
         hasToken = true
         activeURL = nil
-        update { $0.relayURLs = urls }
+        update {
+            $0.relayURLs = urls
+            $0.lastRelayURL = nil
+        }
         link = .connecting
         Task {
             await refresh(includeHistory: true)
@@ -134,6 +141,7 @@ final class AppModel {
         history = []
         update {
             $0.relayURLs = []
+            $0.lastRelayURL = nil
             // An address that came from that relay goes with it, so the app returns to setup.
             if $0.grillHostFromRelay == true { $0.grillHost = "" }
             $0.grillHostFromRelay = nil
@@ -169,10 +177,17 @@ final class AppModel {
         }
     }
 
+    /// The relay address to start with: the one in use, or the one that worked before the app was closed.
+    private var rememberedURL: String? {
+        let url = activeURL ?? settings.lastRelayURL
+        return url.flatMap { settings.relayURLs.contains($0) ? $0 : nil }
+    }
+
     private func clients() -> [RelayClient] {
         guard let token else { return [] }
         // The address that worked last time goes first.
-        let ordered = ([activeURL].compactMap { $0 } + settings.relayURLs.filter { $0 != activeURL })
+        let known = rememberedURL
+        let ordered = ([known].compactMap { $0 } + settings.relayURLs.filter { $0 != known })
         return ordered.compactMap { URL(string: $0) }.map { RelayClient(baseURL: $0, token: token) }
     }
 
@@ -205,33 +220,50 @@ final class AppModel {
         }
     }
 
-    /// Reads the relay's state. The address that last worked is tried by itself; when there
-    /// is none yet, or it fails, all the others are tried at once and the first to answer wins,
-    /// so an address that is out of reach (the home one, away from home) costs no waiting.
+    /// How long the remembered address gets to answer before the others are tried alongside it.
+    private static let headStart = Duration.milliseconds(750)
+
+    /// Reads the relay's state. The address that worked last time, even before the app was
+    /// closed, is tried first and by itself. Only if it fails or has not answered after a
+    /// moment are the other addresses tried, all at once; the first to answer wins.
     private func reachRelay() async -> (winner: Attempt?, problems: [String]) {
-        var candidates = clients()
-        var problems: [String] = []
-        if activeURL != nil, let known = candidates.first {
-            let tried = await AppModel.attempt(known)
-            if tried.state != nil { return (tried, []) }
-            if let problem = tried.problem { problems.append(problem) }
-            candidates.removeFirst()
-        }
-        guard !candidates.isEmpty else { return (nil, problems) }
-        let racing = candidates
-        let raced: (Attempt?, [String]) = await withTaskGroup(of: Attempt.self) { group in
-            for client in racing { group.addTask { await AppModel.attempt(client) } }
-            var failed: [String] = []
-            for await result in group {
-                if result.state != nil {
-                    group.cancelAll()
-                    return (result, failed)
+        var rest = clients()
+        guard !rest.isEmpty else { return (nil, []) }
+        let remembered = rememberedURL != nil && rest.first?.baseURL.absoluteString == rememberedURL
+        let known = remembered ? rest.removeFirst() : nil
+        let others = rest
+        // A nil result is the head start running out.
+        return await withTaskGroup(of: Attempt?.self) { group in
+            var problems: [String] = []
+            var othersStarted = false
+            if let known {
+                group.addTask { await AppModel.attempt(known) }
+                group.addTask {
+                    try? await Task.sleep(for: AppModel.headStart)
+                    return nil
                 }
-                if let problem = result.problem { failed.append(problem) }
+            } else {
+                othersStarted = true
+                for client in others { group.addTask { await AppModel.attempt(client) } }
             }
-            return (nil, failed)
+            for await result in group {
+                if let result {
+                    if result.state != nil {
+                        group.cancelAll()
+                        return (result, problems)
+                    }
+                    if let problem = result.problem { problems.append(problem) }
+                }
+                if !othersStarted {
+                    othersStarted = true
+                    if !others.isEmpty {
+                        connectionLog.notice("The relay's usual address \(known?.baseURL.host ?? "", privacy: .public) \(result == nil ? "has not answered yet" : "failed", privacy: .public); trying the other \(others.count)")
+                    }
+                    for client in others { group.addTask { await AppModel.attempt(client) } }
+                }
+            }
+            return (nil, problems)
         }
-        return (raced.0, problems + raced.1)
     }
 
     func refresh(includeHistory: Bool) async {
@@ -244,6 +276,7 @@ final class AppModel {
                     connectionLog.notice("Connected to the relay at \(client.baseURL.host ?? "", privacy: .public)")
                 }
                 activeURL = client.baseURL.absoluteString
+                update { $0.lastRelayURL = client.baseURL.absoluteString }
                 state = fresh
                 // The relay knows where the grill is; keep that as this phone's fallback.
                 if let host = fresh.grillHost, !host.isEmpty {
@@ -431,6 +464,7 @@ final class AppModel {
         notificationStatus = current.authorizationStatus
         criticalAllowed = current.criticalAlertSetting == .enabled
         timeSensitiveAllowed = current.timeSensitiveSetting == .enabled
+        bannerStyle = current.alertStyle
         if current.authorizationStatus == .authorized {
             UIApplication.shared.registerForRemoteNotifications()
         }

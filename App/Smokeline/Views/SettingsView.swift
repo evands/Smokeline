@@ -170,6 +170,21 @@ struct SettingsView: View {
             }
             LabeledContent("Time Sensitive", value: model.timeSensitiveAllowed ? "Allowed" : "Off")
             LabeledContent("Critical Alerts", value: model.criticalAllowed ? "Allowed" : "Not available")
+            if model.notificationStatus == .authorized {
+                LabeledContent("Banners", value: bannerText)
+                if model.bannerStyle != .alert {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button("Make banners stay on screen") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        Text("Set Banner Style to Persistent, in Settings, Notifications, Smokeline. An alert then stays at the top of the screen until you dismiss it. iOS leaves this choice to you; an app cannot make it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             if let problem = model.pushProblem {
                 Text(problem)
                     .font(.footnote)
@@ -187,6 +202,14 @@ struct SettingsView: View {
             Text("Alerts on this phone")
         } footer: {
             Text("Time Sensitive alerts come through Focus and notification summaries. Critical Alerts also sound when the phone is muted; they need an entitlement that Apple grants per app.")
+        }
+    }
+
+    private var bannerText: String {
+        switch model.bannerStyle {
+        case .alert: return "Stay until dismissed"
+        case .banner: return "Disappear after a few seconds"
+        default: return "Off"
         }
     }
 

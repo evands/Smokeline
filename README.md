@@ -140,6 +140,8 @@ The name at the top of the app is set under Settings → Grill. It is kept on th
 - **Time Sensitive** (breaks through Focus): probe at target, pit too hot or cold, faults, grill not answering, timers.
 - **Critical** (sounds even when muted): needs an entitlement Apple grants on request. Until then those alerts arrive as Time Sensitive. Once granted, uncomment the line in `App/project.yml`, regenerate the project, and switch the toggles on in the app's settings.
 
+While the phone is in use, iOS shows an alert as a banner that slides away after a few seconds unless the phone is set otherwise. To make Smokeline's banners stay until dismissed, set Banner Style to Persistent in Settings → Notifications → Smokeline. An app cannot choose this itself; Smokeline's own Settings shows which style is in force and links there.
+
 ### Probes and timers
 
 - Each probe has a **Use this probe** switch. A probe that is switched off stays visible in the app, dimmed, but is left out of the Lock Screen and never alerts.
