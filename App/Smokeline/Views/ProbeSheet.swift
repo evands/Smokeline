@@ -112,6 +112,7 @@ struct ProbeSheet: View {
         config.probes[index] = ProbeConfig(
             label: label.trimmingCharacters(in: .whitespacesAndNewlines), role: role,
             target: role == .food && hasTarget ? target : nil, enabled: enabled)
+        Haptics.tap()
         Task { await model.setConfig(config) }
     }
 }

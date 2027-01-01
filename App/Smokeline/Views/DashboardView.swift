@@ -82,11 +82,31 @@ struct DashboardView: View {
 
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(0..<GrillStatus.probeCount, id: \.self) { i in
+                let config = state.config.probes[i]
                 Button { editingProbe = ProbeSelection(id: i) } label: {
-                    ProbeCard(index: i, config: state.config.probes[i], temp: status.probes[i],
-                              reading: state.live.probes.first { $0.id == i }, celsius: model.celsius)
+                    ProbeCard(index: i, config: config, temp: status.probes[i],
+                              reading: state.live.probes.first { $0.id == i }, rate: rate(probe: i),
+                              celsius: model.celsius)
                 }
                 .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contextMenu {
+                    Button {
+                        change(probe: i) { $0.enabled.toggle() }
+                    } label: {
+                        Label(config.enabled ? "Turn off" : "Turn on", systemImage: config.enabled ? "eye.slash" : "eye")
+                    }
+                    if config.enabled, config.role == .food, config.target != nil {
+                        Button {
+                            change(probe: i) { $0.target = nil }
+                        } label: {
+                            Label("Clear target", systemImage: "xmark.circle")
+                        }
+                    }
+                    Button { editingProbe = ProbeSelection(id: i) } label: {
+                        Label("Edit", systemImage: "slider.horizontal.3")
+                    }
+                }
             }
         }
 
@@ -103,11 +123,32 @@ struct DashboardView: View {
         }
     }
 
+    /// How fast a probe is moving, in °F an hour, from the same readings the chart shows.
+    private func rate(probe i: Int) -> Double? {
+        guard let latest = model.history.last?.t else { return nil }
+        let cutoff = latest - Int(Estimator.window)
+        var samples: [(t: Int, v: Int)] = []
+        for point in model.history.reversed() {
+            if point.t < cutoff { break }
+            if point.probes.indices.contains(i), let v = point.probes[i] { samples.append((t: point.t, v: v)) }
+        }
+        return Estimator.ratePerHour(samples: samples.reversed(), now: latest)
+    }
+
+    /// A quick change to one probe, from its long-press menu.
+    private func change(probe i: Int, _ edit: (inout ProbeConfig) -> Void) {
+        guard var config = model.state?.config, config.probes.indices.contains(i) else { return }
+        edit(&config.probes[i])
+        Haptics.tap()
+        Task { await model.setConfig(config) }
+    }
+
     private func controls(state: RelayState, status: GrillStatus) -> some View {
         let activityRunning = LiveActivityManager.shared.isRunning
         return HStack(spacing: 12) {
             ControlButton(title: activityRunning ? "On Lock Screen" : "Lock Screen",
                           symbol: activityRunning ? "lock.iphone" : "iphone", active: activityRunning) {
+                Haptics.tap()
                 if activityRunning {
                     LiveActivityManager.shared.stop(cookStarted: state.cookStarted)
                 } else {
@@ -117,6 +158,7 @@ struct DashboardView: View {
             }
             .disabled(state.cookStarted == nil)
             ControlButton(title: "Shut down", symbol: "power", active: false, tint: .red) {
+                Haptics.warning()
                 confirmingShutdown = true
             }
             .disabled(!status.isOn)
@@ -236,6 +278,7 @@ private struct PitCard: View {
                             .font(.system(size: 42, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
+                            .animation(.snappy, value: status.pitTemp)
                         Text("PIT")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -245,9 +288,17 @@ private struct PitCard: View {
                 .accessibilityElement(children: .combine)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Label(live.phase.label, systemImage: live.phase.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(live.phase.color)
+                    Label {
+                        Text(live.phase.label)
+                    } icon: {
+                        // The flame breathes while the grill is coming up to temperature.
+                        Image(systemName: live.phase.symbol)
+                            .contentTransition(.symbolEffect(.replace))
+                            .symbolEffect(.pulse, isActive: live.phase == .heating)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(live.phase.color)
+                    .animation(.snappy, value: live.phase)
 
                     if status.isOn {
                         VStack(alignment: .leading, spacing: 2) {
@@ -298,7 +349,23 @@ private struct ProbeCard: View {
     let temp: Int?
     /// Its entry in the Live Activity's content; nil for a probe that is off or unplugged.
     let reading: CookContentState.Probe?
+    /// °F an hour over the last twenty minutes; nil with too little history to say.
+    let rate: Double?
     let celsius: Bool
+
+    /// The food has reached what was asked of it.
+    private var atTarget: Bool {
+        guard config.enabled, let temp, let target = reading?.target else { return false }
+        return temp >= target
+    }
+
+    /// An arrow and a rate for a food probe, such as "12°/h"; "Steady" in a stall.
+    private var trend: (symbol: String, text: String)? {
+        guard config.enabled, config.role == .food, temp != nil, let rate else { return nil }
+        let shown = Int((celsius ? rate * 5 / 9 : rate).magnitude.rounded())
+        if rate.magnitude < 2 || shown == 0 { return ("arrow.right", "Steady") }
+        return (rate > 0 ? "arrow.up.right" : "arrow.down.right", "\(shown)°/h")
+    }
 
     var body: some View {
         Card {
@@ -317,16 +384,30 @@ private struct ProbeCard: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Theme.track, in: Capsule())
+                    } else if atTarget {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(CookPhase.holding.color)
+                            .symbolEffect(.bounce, value: atTarget)
+                            .accessibilityLabel("At target")
                     } else if config.role == .ambient {
                         Image(systemName: "wind")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    } else if let trend {
+                        Label(trend.text, systemImage: trend.symbol)
+                            .labelStyle(.titleAndIcon)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .fixedSize()
+                            .accessibilityLabel(trend.text == "Steady" ? "Steady" : "\(trend.symbol.contains("up") ? "Rising" : "Falling") \(trend.text.replacingOccurrences(of: "/h", with: " an hour"))")
                     }
                 }
                 Text(Temperature.text(temp, celsius: celsius))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                    .animation(.snappy, value: temp)
                     .foregroundStyle(temp == nil ? .secondary : .primary)
                 footer
                     .font(.caption)
@@ -335,7 +416,15 @@ private struct ProbeCard: View {
                     .frame(height: 26, alignment: .top)
             }
         }
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(CookPhase.holding.color.opacity(atTarget ? 0.8 : 0), lineWidth: 2)
+        }
+        .animation(.snappy, value: atTarget)
         .opacity(config.enabled ? 1 : 0.5)
+        .onChange(of: atTarget) { _, reached in
+            if reached { Haptics.success() }
+        }
     }
 
     @ViewBuilder

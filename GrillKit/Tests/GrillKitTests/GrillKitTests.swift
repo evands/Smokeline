@@ -242,6 +242,28 @@ private func reading(pit: Int? = 225, set: Int? = 225, probes: [Int?] = [nil, ni
         let samples = (0...20).map { (t: $0 * 60, v: 190 + $0) }
         #expect(Estimator.eta(samples: samples, target: 203, now: 1200) == nil)
     }
+
+    @Test func theRateIsDegreesPerHour() throws {
+        // One degree a minute is 60 an hour; one degree down every two minutes is 30 an hour the other way.
+        let rising = (0...20).map { (t: $0 * 60, v: 150 + $0) }
+        #expect(abs(try #require(Estimator.ratePerHour(samples: rising, now: 1200)) - 60) < 0.5)
+        let falling = (0...20).map { (t: $0 * 60, v: 200 - $0 / 2) }
+        #expect(abs(try #require(Estimator.ratePerHour(samples: falling, now: 1200)) + 30) < 2)
+    }
+
+    @Test func aStallHasARateOfZeroAndTooLittleHistoryHasNone() throws {
+        let stalled = (0...20).map { (t: $0 * 60, v: 160) }
+        #expect(try #require(Estimator.ratePerHour(samples: stalled, now: 1200)) == 0)
+        let short = (0...3).map { (t: $0 * 60, v: 150 + $0) }
+        #expect(Estimator.ratePerHour(samples: short, now: 180) == nil)
+    }
+
+    @Test func onlyRecentReadingsCountTowardTheRate() throws {
+        // An hour of fast rise, then twenty flat minutes: the rate is the flat part's.
+        let early = (0..<60).map { (t: $0 * 60, v: 100 + $0) }
+        let late = (60...80).map { (t: $0 * 60, v: 160) }
+        #expect(abs(try #require(Estimator.ratePerHour(samples: early + late, now: 4800))) < 1)
+    }
 }
 
 @Suite struct ContentStateTests {

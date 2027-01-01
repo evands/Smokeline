@@ -11,6 +11,7 @@ struct PairCodeSheet: View {
     @State private var code = ""
     @State private var problem: String?
     @State private var working = false
+    @State private var refusals = 0
     @FocusState private var focused: Bool
 
     private var digits: String { String(code.filter(\.isNumber).prefix(6)) }
@@ -25,6 +26,7 @@ struct PairCodeSheet: View {
                         .monospacedDigit()
                         .multilineTextAlignment(.center)
                         .focused($focused)
+                        .modifier(Shake(animatableData: CGFloat(refusals)))
                         .onChange(of: code) { _, new in
                             let kept = String(new.filter(\.isNumber).prefix(6))
                             if kept != new { code = kept }
@@ -71,6 +73,7 @@ struct PairCodeSheet: View {
             // The address that just worked goes first; the relay's own list follows.
             let urls = [relay.url.absoluteString] + grant.urls.filter { $0 != relay.url.absoluteString }
             if model.pair(urls: urls, token: grant.token) {
+                Haptics.success()
                 model.start()
                 dismiss()
             } else {
@@ -79,6 +82,8 @@ struct PairCodeSheet: View {
         } catch {
             problem = error.localizedDescription
             code = ""
+            Haptics.failure()
+            withAnimation(.linear(duration: 0.45)) { refusals += 1 }
         }
     }
 }

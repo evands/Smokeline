@@ -32,6 +32,7 @@
 		CF699CF46E7D487D00C8BEED /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DE5CEA82106C45F8EB4A59 /* Theme.swift */; };
 		D74AD7099D4C4C15FE9D8ACC /* SetpointSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA208DBA4CEFC99D6253BCE /* SetpointSheet.swift */; };
 		DA5D0E220ACE4B1D6FB5737B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DE5CEA82106C45F8EB4A59 /* Theme.swift */; };
+		DD5DB79DFEB4DCF0FAE43E7D /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 689519374517D821C02277FE /* Feedback.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +68,7 @@
 		4733BBBE7575E9441D404AB0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4A54705EF428F941C9638DD3 /* CookLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookLiveActivity.swift; sourceTree = "<group>"; };
 		5FCCAF34BC4A150901F45DFF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		689519374517D821C02277FE /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
 		69F3A5B5E2B0AD3A830D1B6A /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
 		7357BF48209DB217B869AEC3 /* GrillKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GrillKit; path = ../GrillKit; sourceTree = SOURCE_ROOT; };
 		7C44EAF605D9C38590AD154A /* SmokelineWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SmokelineWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -167,6 +169,7 @@
 			children = (
 				871B52A629C4D3A896FEF7E0 /* AppModel.swift */,
 				5FCCAF34BC4A150901F45DFF /* Assets.xcassets */,
+				689519374517D821C02277FE /* Feedback.swift */,
 				B1E49246448C47A8CE43C620 /* Info.plist */,
 				B28062A2D95F9E37EEB5E8B7 /* Keychain.swift */,
 				69F3A5B5E2B0AD3A830D1B6A /* LiveActivityManager.swift */,
@@ -302,6 +305,7 @@
 				C8585171FBA137A3921C9C8A /* AppModel.swift in Sources */,
 				C2E1607A44E6C36B113B0F47 /* CookActivityAttributes.swift in Sources */,
 				C3C6CDB2C984FC94EE87C943 /* DashboardView.swift in Sources */,
+				DD5DB79DFEB4DCF0FAE43E7D /* Feedback.swift in Sources */,
 				3D5080605EDD65B6686D700C /* HistoryCard.swift in Sources */,
 				1CEE956ABBFB749D1BEAC6F3 /* Keychain.swift in Sources */,
 				9BD86E77191CE56980592B40 /* LiveActivityManager.swift in Sources */,

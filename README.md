@@ -146,6 +146,9 @@ While the phone is in use, iOS shows an alert as a banner that slides away after
 
 - Each probe has a **Use this probe** switch. A probe that is switched off stays visible in the app, dimmed, but is left out of the Lock Screen and never alerts.
 - Timers have names, can repeat, can be saved for next time, and can start by themselves with each cook. They run on the relay, so they fire when the phone is asleep.
+- Each food probe shows how fast it is moving, such as "↗ 12°/h", or "Steady" in a stall. It is the same rate the finish time is worked out from.
+- Touch and hold a probe for quick actions: turn it off or on, or clear its target.
+- Drag a finger across the chart to read every line at that moment.
 
 ## Tests
 

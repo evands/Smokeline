@@ -360,6 +360,7 @@ final class AppModel {
     // MARK: - Actions
 
     func send(_ command: GrillCommand) async {
+        Haptics.press()
         if case .setTemperature(let value) = command {
             pendingSetpoint = PendingSetpoint(value: value, since: Date())
         }
@@ -389,6 +390,7 @@ final class AppModel {
         let status = state?.status
         if status?.setTemp == pending.value {
             pendingSetpoint = nil
+            Haptics.success()
         } else if status?.isOn == false {
             pendingSetpoint = nil
         } else if Date().timeIntervalSince(pending.since) > AppModel.setpointPatience {
@@ -437,16 +439,20 @@ final class AppModel {
     // MARK: - Timers
 
     /// Timers run on the relay, so that they go off with the app closed.
-    private func timerCall(_ work: (RelayClient) async throws -> Void) async {
+    /// True when the relay did it.
+    @discardableResult
+    private func timerCall(_ work: (RelayClient) async throws -> Void) async -> Bool {
         guard usingRelay, let client = clients().first else {
             errorMessage = "Timers run on the relay, which this phone cannot reach right now."
-            return
+            return false
         }
         do {
             try await work(client)
             await refresh(includeHistory: false)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -458,15 +464,15 @@ final class AppModel {
     }
 
     func startTimer(_ start: TimerStart) async {
-        await timerCall { try await $0.startTimer(start) }
+        if await timerCall({ try await $0.startTimer(start) }) { Haptics.success() }
     }
 
     func stopTimer(_ timer: RunningTimer) async {
-        await timerCall { try await $0.stopTimer(id: timer.id) }
+        if await timerCall({ try await $0.stopTimer(id: timer.id) }) { Haptics.limit() }
     }
 
     func resetTimer(_ timer: RunningTimer) async {
-        await timerCall { try await $0.resetTimer(id: timer.id) }
+        if await timerCall({ try await $0.resetTimer(id: timer.id) }) { Haptics.tap() }
     }
 
     /// Sends a sample notification through the relay and says what happened.

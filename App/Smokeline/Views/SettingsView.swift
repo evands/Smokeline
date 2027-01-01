@@ -46,6 +46,7 @@ struct SettingsView: View {
 
     private func saveName() {
         guard nameChanged else { return }
+        Haptics.tap()
         Task {
             await model.renameGrill(grillName)
             grillName = model.state?.grillName ?? grillName

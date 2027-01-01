@@ -22,6 +22,9 @@ struct RootView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
+        .onChange(of: model.errorMessage) { _, problem in
+            if problem != nil { Haptics.failure() }
+        }
     }
 }
 

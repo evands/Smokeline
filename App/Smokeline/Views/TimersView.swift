@@ -47,6 +47,8 @@ private struct RunningTimerRow: View {
             Image(systemName: timer.repeats ? "repeat" : "timer")
                 .foregroundStyle(Theme.ember)
                 .frame(width: 22)
+                // A nudge each time a repeating timer goes off.
+                .symbolEffect(.bounce, value: timer.fired)
             VStack(alignment: .leading, spacing: 1) {
                 Text(timer.name)
                     .font(.body.weight(.medium))
@@ -58,9 +60,13 @@ private struct RunningTimerRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Text(timerInterval: min(Date.now, timer.due.asDate)...timer.due.asDate, countsDown: true)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .monospacedDigit()
+            // The last minute shows in the accent color. The schedule redraws this at that moment.
+            TimelineView(.explicit([timer.due.asDate.addingTimeInterval(-60), timer.due.asDate])) { _ in
+                Text(timerInterval: min(Date.now, timer.due.asDate)...timer.due.asDate, countsDown: true)
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(timer.due.asDate.timeIntervalSinceNow <= 60 ? Theme.ember : Color.primary)
+            }
             Menu {
                 Button {
                     Task { await model.resetTimer(timer) }

@@ -9,6 +9,8 @@ struct HistoryCard: View {
     let celsius: Bool
 
     @State private var span = Span.threeHours
+    /// Where a finger is on the chart, while one is.
+    @State private var touched: Date?
 
     enum Span: String, CaseIterable, Identifiable {
         case hour = "1 h", threeHours = "3 h", all = "All"
@@ -36,6 +38,26 @@ struct HistoryCard: View {
         var names: [String] = []
         var colors: [Color] = []
         var setpoint: Int?
+        /// The moments drawn, oldest first, for reading one back under a finger.
+        var moments: [Moment] = []
+    }
+
+    /// Every line's value at one time.
+    private struct Moment {
+        let time: Date
+        var values: [Value] = []
+
+        struct Value: Identifiable {
+            let id: String
+            let color: Color
+            let value: Int
+        }
+    }
+
+    /// The drawn moment nearest to where the finger is.
+    private func moment(at date: Date?, in plot: Plot) -> Moment? {
+        guard let date else { return nil }
+        return plot.moments.min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
     }
 
     /// The points in the chosen span, thinned to about 240 per line.
@@ -46,15 +68,17 @@ struct HistoryCard: View {
         let thinned = visible.enumerated().filter { $0.offset % stride == 0 || $0.offset == visible.count - 1 }.map(\.element)
 
         var result = Plot()
+        result.moments = thinned.map { Moment(time: $0.t.asDate) }
         var id = 0
         func add(_ name: String, _ color: Color, _ value: (HistoryPoint) -> Int?) {
-            let points = thinned.compactMap { point in value(point).map { (point.t, $0) } }
+            let points = thinned.enumerated().compactMap { i, point in value(point).map { (i, point.t, $0) } }
             guard !points.isEmpty else { return }
             result.names.append(name)
             result.colors.append(color)
-            for (t, v) in points {
-                result.samples.append(Sample(id: id, series: name, time: t.asDate,
-                                             value: Temperature.display(v, celsius: celsius)))
+            for (i, t, v) in points {
+                let shown = Temperature.display(v, celsius: celsius)
+                result.samples.append(Sample(id: id, series: name, time: t.asDate, value: shown))
+                result.moments[i].values.append(.init(id: name, color: color, value: shown))
                 id += 1
             }
         }
@@ -68,17 +92,43 @@ struct HistoryCard: View {
 
     var body: some View {
         let plot = plot
+        let picked = moment(at: touched, in: plot)
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("History")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Picker("Span", selection: $span) {
-                        ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
+                ZStack {
+                    HStack {
+                        Text("History")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Picker("Span", selection: $span) {
+                            ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 170)
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
+                    .opacity(picked == nil ? 1 : 0)
+                    .allowsHitTesting(picked == nil)
+                    // While a finger is on the chart, its readings take the heading's place.
+                    if let picked {
+                        HStack(spacing: 10) {
+                            Text(picked.time.formatted(date: .omitted, time: .shortened))
+                                .font(.subheadline.weight(.semibold))
+                            ForEach(picked.values) { value in
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(value.color)
+                                        .frame(width: 7, height: 7)
+                                    Text("\(value.value)°")
+                                        .accessibilityLabel("\(value.id) \(value.value)°")
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    }
                 }
                 Chart {
                     if let setpoint = plot.setpoint {
@@ -91,7 +141,18 @@ struct HistoryCard: View {
                             .foregroundStyle(by: .value("Series", sample.series))
                             .interpolationMethod(.monotone)
                     }
+                    if let picked {
+                        RuleMark(x: .value("Time", picked.time))
+                            .foregroundStyle(Color.white.opacity(0.35))
+                            .lineStyle(StrokeStyle(lineWidth: 1))
+                        ForEach(picked.values) { value in
+                            PointMark(x: .value("Time", picked.time), y: .value("Temperature", value.value))
+                                .foregroundStyle(by: .value("Series", value.id))
+                                .symbolSize(60)
+                        }
+                    }
                 }
+                .chartXSelection(value: $touched)
                 .chartForegroundStyleScale(domain: plot.names, range: plot.colors)
                 .chartYScale(domain: .automatic(includesZero: false))
                 .chartYAxis {

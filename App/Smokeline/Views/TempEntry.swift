@@ -24,9 +24,13 @@ struct BigStepper: View {
 
     private func button(_ symbol: String, by delta: Int) -> some View {
         Button {
-            withAnimation(.snappy) {
-                value = min(max(value + delta, range.lowerBound), range.upperBound)
+            let next = min(max(value + delta, range.lowerBound), range.upperBound)
+            if next == value {
+                Haptics.limit()
+            } else {
+                Haptics.step()
             }
+            withAnimation(.snappy) { value = next }
         } label: {
             Image(systemName: symbol)
                 .font(.title2.weight(.semibold))
@@ -50,7 +54,10 @@ struct ChipRow<Item: Hashable>: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(items, id: \.self) { item in
-                    Button { select(item) } label: {
+                    Button {
+                        if !isSelected(item) { Haptics.step() }
+                        select(item)
+                    } label: {
                         Text(title(item))
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 14)
