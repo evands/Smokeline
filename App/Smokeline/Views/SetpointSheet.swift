@@ -10,7 +10,8 @@ struct SetpointSheet: View {
 
     private let presets = [180, 200, 225, 250, 275, 300, 350, 400, 450, 500]
 
-    private var current: Int? { model.state?.status?.setTemp }
+    /// What the grill is set to, or is being set to.
+    private var current: Int? { model.pendingSetpoint?.value ?? model.state?.status?.setTemp }
 
     var body: some View {
         NavigationStack {

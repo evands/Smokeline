@@ -53,6 +53,16 @@ final class AppModel {
     /// Why this phone cannot receive pushes, when it cannot.
     private(set) var pushProblem: String?
     var errorMessage: String?
+    /// A set temperature that was sent and the grill has not reported back yet.
+    private(set) var pendingSetpoint: PendingSetpoint?
+
+    struct PendingSetpoint: Equatable {
+        var value: Int
+        var since: Date
+    }
+
+    /// The grill takes several seconds to report a new setting. Past this, it did not take it.
+    private static let setpointPatience: TimeInterval = 30
 
     let deviceID: String
     private var token: String?
@@ -267,6 +277,8 @@ final class AppModel {
     }
 
     func refresh(includeHistory: Bool) async {
+        // Also here, so a change the grill never confirms is given up on even with no fresh readings.
+        settleSetpoint()
         var lastError: Error?
         let reached = await reachRelay()
         if let winner = reached.winner, let fresh = winner.state {
@@ -278,6 +290,7 @@ final class AppModel {
                 activeURL = client.baseURL.absoluteString
                 update { $0.lastRelayURL = client.baseURL.absoluteString }
                 state = fresh
+                settleSetpoint()
                 // The relay knows where the grill is; keep that as this phone's fallback.
                 if let host = fresh.grillHost, !host.isEmpty {
                     update {
@@ -332,6 +345,7 @@ final class AppModel {
                                    live: live, pushReady: false, grillName: settings.grillName ?? state?.grillName ?? "Smoker",
                                    recentAlerts: state?.recentAlerts ?? [])
             state = fresh
+            settleSetpoint()
             link = .direct
             if history.last.map({ now - $0.t >= 10 }) ?? true {
                 history.append(HistoryPoint(t: now, pit: status.pitTemp, set: status.setTemp, probes: status.probes))
@@ -346,6 +360,9 @@ final class AppModel {
     // MARK: - Actions
 
     func send(_ command: GrillCommand) async {
+        if case .setTemperature(let value) = command {
+            pendingSetpoint = PendingSetpoint(value: value, since: Date())
+        }
         do {
             if usingRelay, let client = clients().first {
                 try await client.command(command)
@@ -354,11 +371,34 @@ final class AppModel {
             } else {
                 throw URLError(.cannotConnectToHost)
             }
+            // A new temperature shows as "Setting to" until the grill reports it; the regular
+            // refresh picks that up. Other commands wait here for their effect.
+            if case .setTemperature = command { return }
             // The module blanks its readings for a moment after a command.
             try? await Task.sleep(for: .seconds(3))
             await refresh(includeHistory: false)
         } catch {
+            pendingSetpoint = nil
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Drops the "Setting to" once the grill reports that temperature, and says so if it never does.
+    private func settleSetpoint() {
+        guard let pending = pendingSetpoint else { return }
+        let status = state?.status
+        if status?.setTemp == pending.value {
+            pendingSetpoint = nil
+        } else if status?.isOn == false {
+            pendingSetpoint = nil
+        } else if Date().timeIntervalSince(pending.since) > AppModel.setpointPatience {
+            pendingSetpoint = nil
+            let asked = Temperature.text(pending.value, celsius: celsius)
+            if let now = status?.setTemp {
+                errorMessage = "The grill has not changed to \(asked). It is still set to \(Temperature.text(now, celsius: celsius))."
+            } else {
+                errorMessage = "The grill has not confirmed the change to \(asked)."
+            }
         }
     }
 

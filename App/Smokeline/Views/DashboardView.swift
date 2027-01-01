@@ -75,7 +75,8 @@ struct DashboardView: View {
             FaultBanner(faults: status.faults)
         }
 
-        PitCard(status: status, live: state.live, cookStarted: state.cookStarted, celsius: model.celsius) {
+        PitCard(status: status, live: state.live, cookStarted: state.cookStarted, celsius: model.celsius,
+                pendingSet: model.pendingSetpoint?.value) {
             showingSetpoint = true
         }
 
@@ -207,6 +208,8 @@ private struct PitCard: View {
     let live: CookContentState
     let cookStarted: Int?
     let celsius: Bool
+    /// A new set temperature the grill has not reported yet.
+    let pendingSet: Int?
     let onChange: () -> Void
 
     /// How far the pit is toward its setpoint, 0…1.
@@ -248,13 +251,22 @@ private struct PitCard: View {
 
                     if status.isOn {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Set to")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(Temperature.text(status.setTemp, celsius: celsius))
+                            HStack(spacing: 6) {
+                                Text(pendingSet == nil ? "Set to" : "Setting to")
+                                if pendingSet != nil {
+                                    ProgressView().controlSize(.mini)
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            Text(Temperature.text(pendingSet ?? status.setTemp, celsius: celsius))
                                 .font(.system(size: 28, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
+                                .foregroundStyle(pendingSet == nil ? Color.primary : Color.secondary)
+                                .contentTransition(.numericText())
                         }
+                        .animation(.snappy, value: pendingSet)
+                        .accessibilityElement(children: .combine)
                         Button("Change", action: onChange)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
